@@ -32,13 +32,14 @@ README alone, are not yet done.
 - **Page Up and Page Down** in the Disks page (the owner, 2026-11-24):
   Shift+Up and Shift+Down move the selection and the list a screen
   each, the selection keeping its row, and stop at the ends
-  (`menu.c`). Built; not yet tried on the device.
+  (`menu.c`). Checked on the owner's Plus 2 W, 2026-11-25, in the
+  release build at `9d10ea0` started from the card by UF2 Loader: the
+  owner paged the disk selector both ways.
 - The release build, `-DPICO_COCO_UART=OFF`, is clean: 289,836 text,
   427,652 bss.
 
 **Not checked:**
 
-- Page Up and Page Down on the device.
 - A fresh card set up from the README alone, on the device.
 - The release build on a second board: the owner has one board, the
   Plus 2 W; a Pico 2 W and the default UART1 build stay unchecked.
