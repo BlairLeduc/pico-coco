@@ -1755,7 +1755,8 @@ is a stub, and no SDC-DOS is needed to run the disks). The page lists
 one folder: a `..` row with the folder's path inside one, its folders,
 then its images, each in name order without regard to case
 (`dirlist.c`, `test_dirlist`). Enter opens a folder or inserts an
-image, Backspace goes up, never above `/coco/disks/`; the page opens in
+image, Backspace goes up, never above `/coco/disks/`, and Shift+Up and
+Shift+Down page the list a screen at a time (the owner, 2026-11-24); the page opens in
 the folder of the disk in the drive, and a new disk is made in the
 folder shown. Up to 320 entries are held, their names in one 8 KB pool,
 so long names cost only their length: the SDC image's 8.3 names fill

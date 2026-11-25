@@ -1077,6 +1077,18 @@ static void key_disks(uint8_t c) {
         return;
     case PICOCALC_KEY_UP:   if (s.disk_sel > 0) s.disk_sel--; break;
     case PICOCALC_KEY_DOWN: if (s.disk_sel < last) s.disk_sel++; break;
+    /* A screen at a time, the selection keeping its row (Shift+Up and
+     * Shift+Down, HW §6.3; the owner, 2026-11-24). */
+    case PICOCALC_KEY_PAGE_UP:
+        s.disk_sel = s.disk_sel > DISK_ROWS ? s.disk_sel - DISK_ROWS : 0;
+        s.disk_top = s.disk_top > DISK_ROWS ? s.disk_top - DISK_ROWS : 0;
+        break;
+    case PICOCALC_KEY_PAGE_DOWN: {
+        int top_max = last >= DISK_ROWS ? last - DISK_ROWS + 1 : 0;
+        s.disk_sel = s.disk_sel + DISK_ROWS < last ? s.disk_sel + DISK_ROWS : last;
+        s.disk_top = s.disk_top + DISK_ROWS < top_max ? s.disk_top + DISK_ROWS : top_max;
+        break;
+    }
     case PICOCALC_KEY_LEFT:
     case PICOCALC_KEY_RIGHT:
         s_drive = (s_drive + (c == PICOCALC_KEY_RIGHT ? 1u : COCO_DISK_DRIVES - 1u)) % COCO_DISK_DRIVES;

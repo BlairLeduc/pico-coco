@@ -4,6 +4,45 @@ What each milestone verified, on which board, on what date, and what was
 not checked, newest first. `design.md` §17 holds each milestone's scope
 and done-when criteria; this file keeps the full record (EL §14.3).
 
+## M16: the release
+
+On branch `m16`, 2026-11-25 (`design.md` §17, §12.6). **In progress:
+built; the device steps wait on the owner.** Of §17's row: the README,
+attribution, Page Up and Page Down in the Disks page's list; the
+release build on a second board, and a fresh card set up from the
+README alone, are not yet done.
+
+- **The README** rewritten for someone setting up a card: the ROMs by
+  SHA-1 and which are needed, the build and flashing, the card's
+  folders, the keys, tapes, disks and OS-9, the cartridges and the
+  Multi-Pak, snapshots, the joystick and layouts, and the settings file.
+  Each claim was checked against the source on 2026-11-25: the menu's
+  labels (`menu.c`), the settings' keys and defaults (`settings.c`), the
+  layouts' key names (`keymap_picocalc.c`) and the tape trap's rules
+  (`tapeio.h`).
+- **Attribution.** `sp0256.c` carries two tables from Zbiciak's SP0256
+  model, BSD-3-Clause by way of MAME, and pointed at `THIRD-PARTY.md`,
+  which had no entry for them; one was added, with the licence's text,
+  which the PIO UART programs' entry now shares, since both are in the
+  firmware. Entries were added too for MAME as a tool (its files fetched
+  into `reference/mame`, `sp0256.cpp` linked into `test_sp0256` alone,
+  MAME 0.289 run for `test_tms7000`'s trace) and for Westcott's
+  public-domain AY amplitudes. The tree was searched for `Copyright`,
+  `SPDX`, `verbatim` and `MAME`; nothing else is another's.
+- **Page Up and Page Down** in the Disks page (the owner, 2026-11-24):
+  Shift+Up and Shift+Down move the selection and the list a screen
+  each, the selection keeping its row, and stop at the ends
+  (`menu.c`). Built; not yet tried on the device.
+- The release build, `-DPICO_COCO_UART=OFF`, is clean: 289,836 text,
+  427,652 bss.
+
+**Not checked:**
+
+- Page Up and Page Down on the device.
+- A fresh card set up from the README alone, on the device.
+- The release build on a second board: the owner has one board, the
+  Plus 2 W; a Pico 2 W and the default UART1 build stay unchecked.
+
 ## M19: the Deluxe RS-232 Program Pak
 
 On branch `m19`, 2026-11-25 (`design.md` §12.11, §12.5, §17, §18).
