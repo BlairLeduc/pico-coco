@@ -211,6 +211,17 @@ separate program sharing nothing with this project's code. MAME is
 distributed under the GPL-2.0-or-later as a whole; `sp0256.cpp` is
 under the BSD-3-Clause, by Joseph Zbiciak and Tim Lindner.
 
+## The Orchestra-90's schematic — Tandy Corporation
+
+`docs/Orchestra-90 Schematic.pdf` is Tandy's *Schematic Diagram E* from
+the documentation of the Orchestra-90 CC Stereo Music Synthesizer
+(26-3143), page 103. It is Tandy Corporation's, and **it is not under the
+GPL-3.0 or any licence of this project's**: it is kept beside the design
+only as the primary source that `docs/design.md` §12.10 and §18 read the
+cartridge's jacks' network from (`cart_net` in `src/core/cart.c`). It is
+not built into the firmware or used by any build or test. Its copyright
+notice and parts information are as printed on the page.
+
 ## The BSD-3-Clause licence
 
 The text that the PIO UART programs' and the SP0256 tables' notices

@@ -2297,7 +2297,7 @@ before, the network off. The board designs the same Q30 coefficients
 as the host (71,859,206, -2,002,176,382, 930,023,412; the boot log's
 audio line). Heard on the owner's board, MASH2 from orc41.dsk: "really
 really good" (2026-11-28); core 0 67% busy while it played, by the
-owner's reading of the perf line.
+owner's reading of the perf line, and 65% with RAW in the same sitting.
 
 ### 12.11 The Deluxe RS-232 Program Pak
 

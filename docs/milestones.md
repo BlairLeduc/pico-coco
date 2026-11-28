@@ -82,14 +82,16 @@ README alone, are not yet done.
   device by the owner, 2026-11-28, MASH2 from orc41.dsk: "really really
   good"; the owner confirmed C12 and C14 as 0.047 uF from the sheet.
   Core 0 67% busy while it played, the owner's reading of the perf
-  line, with four cartridges fitted; no control in the same sitting
-  (the Setup page's RAW would be one).
+  line, with four cartridges fitted; 65% with the Setup page's RAW in
+  the same sitting, the owner's control, so the network costs about two
+  points. Mono costs the same as stereo, raw or filtered: the pcm makes
+  both ears and runs both copies of the network whichever way the port
+  drains it.
 
 **Not checked:**
 
-- Core 0's load while the Orchestra-90 plays against a control in the
-  same sitting (FILTERED against RAW), and its underrun and late-refill
-  counters through a whole song.
+- The underrun and late-refill counters through a whole Orchestra-90
+  song on the device.
 - A fresh card set up from the README alone, on the device.
 - The release build on a second board: the owner has one board, the
   Plus 2 W; a Pico 2 W and the default UART1 build stay unchecked.
