@@ -145,6 +145,9 @@ static void start(bool orch) {
     coco_load_rom(&g_m, 0xA000u, rom, sizeof rom);
     coco_power_on(&g_m);
     g_m.pcm.dc_block = false;
+    /* The model is the sound before the Orchestra-90's network, which
+     * test_orchnet holds on its own. */
+    g_m.pcm.net_on = false;
     snd_log_start(&g_m);
     n_core = 0;
 }

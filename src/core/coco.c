@@ -504,6 +504,8 @@ static inline void sound_stamp(coco_t *m, uint32_t at, uint32_t level) {
     if (level == m->sound_level && out == m->sound_out && side == m->sound_side) return;
     if (out != m->sound_out) pcm_set_level(&m->pcm, at, out);
     if (side != m->sound_side) pcm_set_side(&m->pcm, at, side);
+    /* The cartridges' part of it, as clipped, for their network (pcm.h). */
+    pcm_set_beside(&m->pcm, at, (int32_t)(out - level));
     m->sound_level = level;
     m->sound_out = out;
     m->sound_side = side;
@@ -728,6 +730,7 @@ void coco_init(coco_t *m, const coco_config_t *cfg) {
     mc6809_init(&m->cpu);
     cart_init(m);
     pcm_init(&m->pcm, 0, COCO_SOUND_LEVEL_MAX, COCO_TICK_HZ, 0, 0);
+    cart_net(m);
     m->vid_bytes_mode = 0x01u;   /* no mode yet (lines_due) */
     map(m);
 }
@@ -857,6 +860,7 @@ void coco_power_on(coco_t *m) {
     pcm_restart(&m->pcm, 0);
     pcm_set_level(&m->pcm, 0, m->sound_out);
     pcm_set_side(&m->pcm, 0, m->sound_side);
+    pcm_set_beside(&m->pcm, 0, (int32_t)(m->sound_out - m->sound_level));
     drivesnd_motor(&m->pcm.drive, false);
     drivesnd_quiet(&m->pcm.drive);
     m->video_split = false;
@@ -1204,6 +1208,7 @@ void coco_restored(coco_t *m) {
     m->sound_side = cart_side(m);
     pcm_set_level(&m->pcm, now, m->sound_out);
     pcm_set_side(&m->pcm, now, m->sound_side);
+    pcm_set_beside(&m->pcm, now, (int32_t)(m->sound_out - m->sound_level));
 }
 
 void coco_key_set(coco_t *m, int row, int col, bool down) {

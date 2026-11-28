@@ -267,6 +267,7 @@ artifact_phase = blue    # blue, red or random
 background  = dark       # or black
 disk_sounds = on         # the drives' steps and motor
 stereo      = on         # the Orchestra-90's two DACs, one in each ear
+orch90_filter = on       # the Orchestra-90 through its jacks' filter, or raw
 boot_tape   =            # a tape in /coco/tapes/, in the deck at power-on
 boot_disk   =            # a disk in /coco/disks/, in drive 0; boot_disk1-3 too
 perf        = off

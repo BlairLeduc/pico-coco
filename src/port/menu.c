@@ -355,8 +355,11 @@ static void draw_setup(void) {
             snprintf(line, sizeof line, " DISK SOUNDS     < %s >", on_off(g_ui.disk_sounds));
             break;
         case D_STEREO:
-            /* An Orchestra-90's two DACs, each to its own ear (§12.10). */
-            snprintf(line, sizeof line, " STEREO          < %s >", on_off(g_ui.stereo));
+            /* An Orchestra-90's two DACs, each to its own ear or both to
+             * both, and through its jacks' network or raw (§12.10): the
+             * page has no row to spare, so the two settings share one. */
+            snprintf(line, sizeof line, " ORCH-90  < %s, %s >", g_ui.stereo ? "STEREO" : "MONO",
+                     g_ui.orch90_filter ? "FILTERED" : "RAW");
             break;
         }
         textpage_line(s_scr, ROW_TOP + i, line, i == s.setup_sel);
@@ -872,6 +875,7 @@ static void save_settings(void) {
     out.dark_bg = g_ui.dark_bg;
     out.disk_sounds = g_ui.disk_sounds;
     out.stereo = g_ui.stereo;
+    out.orch90_filter = g_ui.orch90_filter;
     /* A layout a loaded file chose is not the user's choice, so the file
      * keeps the one it had (§11.3). */
     if (!keymapio_chosen_by()[0])
@@ -1361,9 +1365,17 @@ static void key_setup(uint8_t c) {
         log_core1("  setup        : disk sounds %s\n", g_ui.disk_sounds ? "on" : "off");
         break;
     case D_STEREO:
-        g_ui.stereo = !g_ui.stereo;
-        say(g_ui.stereo ? " AN ORCHESTRA-90 IN STEREO" : " BOTH EARS HEAR THE SAME", "");
-        log_core1("  setup        : stereo %s\n", g_ui.stereo ? "on" : "off");
+        /* Stereo filtered, stereo raw, mono filtered, mono raw. */
+        if (g_ui.orch90_filter) {
+            g_ui.orch90_filter = false;
+        } else {
+            g_ui.orch90_filter = true;
+            g_ui.stereo = !g_ui.stereo;
+        }
+        say(" ORCH-90: %s", g_ui.stereo ? (g_ui.orch90_filter ? "STEREO, FILTERED" : "STEREO, RAW")
+                                        : (g_ui.orch90_filter ? "MONO, FILTERED" : "MONO, RAW"));
+        log_core1("  setup        : stereo %s, orch90 filter %s\n", g_ui.stereo ? "on" : "off",
+                  g_ui.orch90_filter ? "on" : "off");
         break;
     }
 }

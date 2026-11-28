@@ -29,6 +29,16 @@
  * its own, and drained as pairs. It costs nothing until a side level
  * other than 0 is first set (an Orchestra-90's DACs apart); until then
  * both ears are the mono.
+ *
+ * And beside the bus, the cartridge's own sound, apart (design.md
+ * §12.10): `beside`, the part of the level that is an Orchestra-90's
+ * mono, which with the side is what its jacks carry. Both pass through
+ * the jacks' network, a band-pass (pcm_set_net), each in its own copy:
+ * a sample's mono has its beside replaced by the filtered beside, and
+ * each ear its side by the filtered side too, so the bus is never
+ * filtered. Nothing runs until a beside level other than 0 is first
+ * set, or with `net_on` false, which tests holding the unfiltered model
+ * set.
  */
 #ifndef PICO_COCO_PCM_H
 #define PICO_COCO_PCM_H
@@ -49,6 +59,7 @@ typedef struct {
     /* Ticks per sample = num / den = q + r / den. */
     uint32_t num, den, q, r;
     uint32_t level_max;
+    uint32_t tick_hz;        /* the level's clock, for the network        */
     uint64_t scale;          /* (FULL_SCALE << 48) / (num * level_max)   */
 
     /* The current sample began at tick `start` plus start_frac / den. */
@@ -65,6 +76,19 @@ typedef struct {
     /* The disk drives' voice, added to each sample after the blocker
      * (drivesnd.h); off, nothing is added. pcm_init leaves it off. */
     drivesnd_t drive;
+
+    /* The cartridge's sound beside the bus (above), and the network's
+     * coefficients, Q30, b1 = 0 and b2 = -b0; its analog form kept so
+     * that a change of rate designs it again. */
+    bool     net_on;         /* on by default; tests turn it off          */
+    bool     net_set;        /* pcm_set_net has given a network           */
+    bool     beside_on;      /* latched by the first non-zero beside      */
+    int32_t  beside;
+    uint64_t beside_acc;     /* beside x units over the current sample    */
+    double   net_n1, net_d2, net_d1, net_d0;
+    int32_t  net_b0, net_a1, net_a2;
+    int32_t  nb_x1, nb_x2, nb_y1, nb_y2;   /* the beside's copy; y in Q8  */
+    int32_t  ns_x1, ns_x2, ns_y1, ns_y2;   /* the side's                  */
 
     /* The side channel (above): latched on by its first non-zero level. */
     bool     side_on;
@@ -123,6 +147,22 @@ static inline void pcm_set_side(pcm_t *p, uint32_t now, int32_t side) {
         p->hl_y = p->hr_y = p->hp_y;
     }
 }
+
+/* The part of the level that is the cartridge's beside the bus changes
+ * to `beside` at `now` (above): at most the level, and set with it. */
+static inline void pcm_set_beside(pcm_t *p, uint32_t now, int32_t beside) {
+    if (beside == p->beside) return;
+    pcm_advance(p, now);
+    p->beside = beside;
+    if (beside) p->beside_on = true;
+}
+
+/* The network the cartridge's sound passes through (above), as an
+ * analog transfer function H(s) = n1 s / (d2 s^2 + d1 s + d0), a
+ * band-pass, designed for the sample rate by the bilinear transform and
+ * scaled to a peak gain of 1, n1 / d1 at its centre. Kept, and designed
+ * again at each change of rate. */
+void pcm_set_net(pcm_t *p, double n1, double d2, double d1, double d0);
 
 /* Move up to `max` samples out, oldest first. Returns how many. */
 size_t pcm_drain(pcm_t *p, int16_t *dst, size_t max);

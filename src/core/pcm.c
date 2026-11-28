@@ -6,12 +6,22 @@
 
 #include "hot.h"
 
+/* The network's design is the same sums on every machine, so that the
+ * host's samples and the board's agree (design.md §15.5): no fused
+ * multiply-adds. Clang fuses by default; the RP2350's doubles are
+ * libgcc's, which never do. */
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
+
 /* The DC blocker's pole, Q15: 0.995, a corner near 29 Hz at 36.6 kHz,
  * below anything the PicoCalc's speaker reproduces (EL §6.1). */
 #define PCM_HP_R 32604
 
 /* The scale's fraction bits (pcm_set_rate). */
 #define PCM_SCALE_BITS 48u
+
+static void net_design(pcm_t *p);
 
 static uint64_t gcd64(uint64_t a, uint64_t b) {
     while (b) {
@@ -26,6 +36,7 @@ void pcm_init(pcm_t *p, uint32_t now, uint32_t level_max, uint32_t tick_hz,
               uint32_t rate_num, uint32_t rate_den) {
     memset(p, 0, sizeof(*p));
     p->dc_block = true;
+    p->net_on = true;
     drivesnd_init(&p->drive);
     pcm_set_rate(p, now, level_max, tick_hz, rate_num, rate_den);
 }
@@ -68,7 +79,35 @@ void pcm_set_rate(pcm_t *p, uint32_t now, uint32_t level_max, uint32_t tick_hz,
      * whole, so acc x scale stays under FULL_SCALE x 2^48 < 2^63. */
     uint64_t whole = num * level_max;
     p->scale = (((uint64_t)PCM_FULL_SCALE << PCM_SCALE_BITS) + whole / 2u) / whole;
+    p->tick_hz = tick_hz;
+    if (p->net_set) net_design(p);
     pcm_restart(p, now);
+}
+
+/* The bilinear transform of n1 s / (d2 s^2 + d1 s + d0) at fs, s = K (1 - z^-1) / (1 + z^-1), K = 2 fs,
+ * without prewarping: the network's corners, under 1 kHz, sit far below
+ * the sample rate. Scaled by d1 / n1 to a peak gain of 1. */
+static void net_design(pcm_t *p) {
+    double fs = (double)p->tick_hz * (double)p->den / (double)p->num;
+    double k = 2.0 * fs;
+    double a0 = p->net_d2 * k * k + p->net_d1 * k + p->net_d0;
+    double b0 = p->net_d1 * k / a0;   /* n1 K / a0, times d1 / n1 */
+    double a1 = (2.0 * p->net_d0 - 2.0 * p->net_d2 * k * k) / a0;
+    double a2 = (p->net_d2 * k * k - p->net_d1 * k + p->net_d0) / a0;
+    double q = (double)(1u << 30);
+    p->net_b0 = (int32_t)(b0 * q + (b0 < 0 ? -0.5 : 0.5));
+    p->net_a1 = (int32_t)(a1 * q + (a1 < 0 ? -0.5 : 0.5));
+    p->net_a2 = (int32_t)(a2 * q + (a2 < 0 ? -0.5 : 0.5));
+}
+
+void pcm_set_net(pcm_t *p, double n1, double d2, double d1, double d0) {
+    (void)n1;   /* the peak's gain, n1 / d1, is scaled out */
+    p->net_n1 = n1;
+    p->net_d2 = d2;
+    p->net_d1 = d1;
+    p->net_d0 = d0;
+    p->net_set = true;
+    net_design(p);
 }
 
 void pcm_restart(pcm_t *p, uint32_t now) {
@@ -77,6 +116,7 @@ void pcm_restart(pcm_t *p, uint32_t now) {
     p->pos = 0;
     p->acc = 0;
     p->side_acc = 0;
+    p->beside_acc = 0;
 }
 
 static inline int16_t clamp16(int32_t y) {
@@ -100,13 +140,47 @@ static inline int32_t ear(const pcm_t *p, uint64_t acc, int64_t side_acc) {
     return (int32_t)((v + (1ll << (PCM_SCALE_BITS - 2u))) >> (PCM_SCALE_BITS - 1u));
 }
 
-static void COCO_HOT1(emit)(pcm_t *p, uint64_t acc, int64_t side_acc) {
+/* One sample through a copy of the network: DF1, b1 = 0 and b2 = -b0,
+ * the output carried in Q8 so its truncation leaves no standing offset,
+ * as the DC blocker's. Returns the sample. */
+static inline int32_t net(const pcm_t *p, int32_t x, int32_t *x1, int32_t *x2, int32_t *y1,
+                          int32_t *y2) {
+    int64_t v = (int64_t)p->net_b0 * ((int64_t)(x - *x2) * 256) - (int64_t)p->net_a1 * *y1 -
+                (int64_t)p->net_a2 * *y2;
+    int32_t y = (int32_t)((v + (1ll << 29)) >> 30);
+    *x2 = *x1;
+    *x1 = x;
+    *y2 = *y1;
+    *y1 = y;
+    return (y + 128) >> 8;
+}
+
+/* A signed level's units over a sample, as a sample, rounded. */
+static inline int32_t signed_sample(const pcm_t *p, int64_t a) {
+    int64_t v = (a < 0 ? -(int64_t)((uint64_t)(-a) * p->scale) : (int64_t)((uint64_t)a * p->scale));
+    return (int32_t)((v + (1ll << (PCM_SCALE_BITS - 1u))) >> PCM_SCALE_BITS);
+}
+
+static void COCO_HOT1(emit)(pcm_t *p, uint64_t acc, int64_t side_acc, uint64_t beside_acc) {
     int32_t x = (int32_t)((acc * p->scale + (1ull << (PCM_SCALE_BITS - 1u))) >> PCM_SCALE_BITS);
+    /* The cartridge's sound through its jacks' network (pcm.h): the
+     * filtered beside in place of the beside, and in each ear the
+     * filtered side in place of the side. */
+    int32_t dm = 0, ds = 0;
+    if (p->beside_on && p->net_on && p->net_set) {
+        int32_t b = signed_sample(p, (int64_t)beside_acc);
+        dm = net(p, b, &p->nb_x1, &p->nb_x2, &p->nb_y1, &p->nb_y2) - b;
+        if (p->side_on) {
+            int32_t sd = signed_sample(p, side_acc);
+            ds = net(p, sd, &p->ns_x1, &p->ns_x2, &p->ns_y1, &p->ns_y2) - sd;
+        }
+        x += dm;
+    }
     int32_t y = p->dc_block ? block(x, &p->hp_x, &p->hp_y) : x;
     int32_t drive = drivesnd_sounding(&p->drive) ? drivesnd_next(&p->drive, p->start) : 0;
     int32_t l = y + drive, r = l;
     if (p->side_on) {
-        int32_t xl = ear(p, acc, side_acc), xr = ear(p, acc, -side_acc);
+        int32_t xl = ear(p, acc, side_acc) + dm + ds, xr = ear(p, acc, -side_acc) + dm - ds;
         if (p->dc_block) {
             xl = block(xl, &p->hl_x, &p->hl_y);
             xr = block(xr, &p->hr_x, &p->hr_y);
@@ -137,7 +211,8 @@ void COCO_HOT1(pcm_advance)(pcm_t *p, uint32_t now) {
 
     while (t >= p->num) {
         emit(p, p->acc + (uint64_t)p->level * (p->num - p->pos),
-             p->side_acc + (int64_t)p->side * (p->num - p->pos));
+             p->side_acc + (int64_t)p->side * (p->num - p->pos),
+             p->beside_acc + (uint64_t)(uint32_t)p->beside * (p->num - p->pos));
 
         t -= p->num;
         p->start += p->q;
@@ -149,11 +224,13 @@ void COCO_HOT1(pcm_advance)(pcm_t *p, uint32_t now) {
         p->pos = 0;
         p->acc = 0;
         p->side_acc = 0;
+        p->beside_acc = 0;
     }
 
     if (t > p->pos) {
         p->acc += (uint64_t)p->level * ((uint32_t)t - p->pos);
         p->side_acc += (int64_t)p->side * ((uint32_t)t - p->pos);
+        p->beside_acc += (uint64_t)(uint32_t)p->beside * ((uint32_t)t - p->pos);
         p->pos = (uint32_t)t;
     }
 }

@@ -31,6 +31,7 @@ int main(void) {
         CHECK(!d.vdg_t1, "the MC6847, not the T1 (§9.2)");
         CHECK(d.disk_sounds, "the drives heard (§10)");
         CHECK(d.stereo, "an Orchestra-90 in stereo (§12.10)");
+        CHECK(d.orch90_filter, "an Orchestra-90 through its jacks' network (§12.10)");
         CHECK(d.artefacts == SETTINGS_ARTEFACTS_SIMPLE && d.artefact_phase == SETTINGS_PHASE_BLUE,
               "simple artefacts, blue (§9.5)");
         CHECK(d.dark_bg, "text on its dark background (§9.5)");
@@ -62,6 +63,7 @@ int main(void) {
             "smartwatch = on\r\n"
             "disk_sounds = Off\r\n"
             "stereo    = OFF\r\n"
+            "orch90_filter = off\r\n"
             "artifacts = Full\r\n"
             "artifact_phase = random\r\n"
             "boot_tape = /coco/tapes/My Tape.cas\r\n"
@@ -87,6 +89,7 @@ int main(void) {
          * above says, and nothing to set. */
         CHECK(!s.disk_sounds, "disk_sounds = off");
         CHECK(!s.stereo, "stereo = off");
+        CHECK(!s.orch90_filter, "orch90_filter = off");
         CHECK(s.artefacts == SETTINGS_ARTEFACTS_FULL, "artifacts = full");
         CHECK(s.artefact_phase == SETTINGS_PHASE_RANDOM, "artifact_phase = random");
     }

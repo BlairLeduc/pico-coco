@@ -175,6 +175,12 @@ uint32_t cart_beside(const struct coco_s *m);
  * bus and the right; 0 without an Orchestra-90. */
 int32_t cart_side(const struct coco_s *m);
 
+/* An Orchestra-90's jacks' network (§12.10), from Tandy's schematic E:
+ * each ladder, 10 kOhm seen from its output, through C11 (C13) into a
+ * node held by C12 (C14) to ground and R5 (R4) to the summing op-amp's
+ * virtual ground, the jack beyond it. Given to the pcm (pcm_set_net). */
+void cart_net(struct coco_s *m);
+
 /* RESET's first part, before the page table is built again: the
  * Multi-Pak's slots back to its switch. */
 void cart_reset_select(struct coco_s *m);

@@ -1476,7 +1476,42 @@ SWD and the program's own timers.
   not shown. A soak check should judge both counters by their rise around
   each card load and change of game state, and expect zero in play.
 
+### 5.12 Noise-shape the compare value; never truncate it
 
+Found on a Plus 2 W at 150 MHz, 2026-11-28, with §5.2's 11 bits
+(TOP 2047, oversample 2), playing an emulated cartridge's two 8-bit
+DACs, which several voices are mixed into.
+
+- **Truncating toward zero is a dead zone.** `(s * volume) / 8192`
+  in C sends the codes just above and just below the mid-point both to
+  it: a step two codes wide that follows the signal, a crossover
+  distortion. The owner heard it as noise and static on smooth 8-bit
+  music, where square-wave sounds through the same path had sounded
+  clean. Rounding alone takes about 9 dB off the error below 4 kHz.
+- **A volume applied before the 11 bits costs bits.** At half volume
+  a full-scale signal spans ±512 codes, and the music in question
+  had an RMS 19 dB below full scale, so its steps were audible.
+- **Oversample 2 gives a free second-order shaper.** Each sample
+  already occupies two PWM periods; write them apart. Queue samples
+  (here 16 bits, 1/32 of a code each, the volume applied) and convert
+  in the refill, one period at a time: `t = x - 2*e1 + e2`, round `t`
+  to a code, clamp to the slice's range, and feed back `e = code - t`.
+  The error's spectrum is then (1 - z^-1)^2, high-passed at the
+  73 kHz carrier, and lands at 20-36 kHz, where the RC filter of §5.1
+  removes it. Modelled, below 4 kHz it is about 23 dB under rounding's
+  and 39 dB under truncation's; from 4 to 10 kHz about 5 dB under
+  rounding's.
+- **Dither it, or silence whistles.** Fed a constant, the loop settles
+  into a limit cycle that can sit in the audible band: its loudest
+  idle bin at -13 dB (codes squared) here. A rectangular dither of
+  ±half a code before the rounding, from a linear congruential
+  generator per period, puts it at -31 dB, as spread noise rather than
+  a tone, and costs about 3 dB of the shaping. Silence then wanders
+  within ±3 codes of the mid-point, mostly within one.
+- **Clamp the error fed back** (here to ±2 codes), or a clipped run
+  winds the loop up and it rings after the clip.
+- **The cost** is a multiply and a few adds a period an ear: 512 steps
+  a 3.5 ms refill, inlined into the SRAM handler, 264 bytes of text.
 
 ---
 

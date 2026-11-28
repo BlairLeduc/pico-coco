@@ -37,9 +37,59 @@ README alone, are not yet done.
   owner paged the disk selector both ways.
 - The release build, `-DPICO_COCO_UART=OFF`, is clean: 289,836 text,
   427,652 bss.
+- **The PWM's quantisation, noise-shaped** (the owner's report,
+  2026-11-28: the Orchestra-90 had noise and static; `design.md` §10,
+  `hardware-notes.md` §5.12). On the host the overture at the board's
+  36,621 Hz matched MAME's recording band for band, within 3 dB from
+  60 Hz to 24 kHz, the bus at 0 and neither ear clipping; the audio
+  path was unchanged since M18. The fault was `audio.c` truncating each
+  sample toward zero to 11 bits, after the volume. The queue now holds
+  samples and the refill shapes each of a frame's two periods
+  (`pwmshape.h`): second order, half a code of dither, the error fed
+  back clamped. Modelled on the overture at volume 4, the error below
+  4 kHz fell 39 dB and from 4 to 10 kHz 10 dB. `test_pwmshape` (new)
+  and `test_audio_port` (its exact words replaced by a frame's two
+  periods averaging to the sample within 2 codes, and a check that each
+  period is shaped) pass, with their controls failing; planted, each
+  failed: the error's clamp removed, the dither dropped, the second
+  term dropped, the error's sign flipped, both ears on one state, a
+  frame's second period copied from its first, the mute ignored, the
+  volume ignored. The host suite passes, 44 of 44. The release build
+  is 290,092 text, 427,672 bss, 264 and 20 bytes more; `audio_irq`
+  stays in SRAM with the shaper inlined and no calls. On the owner's
+  Plus 2 W, 2026-11-28, the UART0 build at the BASIC prompt with the
+  RS-232 pak and the disk controller fitted: core 0 26.8% busy against
+  25.9% for the build without the shaper in the same sitting, neither
+  with underruns or late refills (`out/m16/shape/`). Heard on the
+  device by the owner, 2026-11-28: "much better".
+- **The Orchestra-90's jacks' network** (`design.md` §12.10, §18; the
+  owner's report, 2026-11-28, of interference across the voices in
+  MASH2 from orc41.dsk, and Tandy's schematic E, now in `docs/`).
+  Rendered on the host from the disk through the Multi-Pak, MASH2's
+  player writes at 6,884 Hz with interrupts masked, never wraps, and
+  its images stood 15 dB under the music. The network from the
+  schematic, a band-pass, now filters the cartridge's sound and not the
+  bus (`cart_net`, `pcm.h`), with `orch90_filter` and the Setup page's
+  ORCH-90 row to compare. `test_orchnet` (new) holds it to the parts
+  within 0.25 dB from 50 Hz to 3.5 kHz; planted, each failed: the
+  side's correction with one sign in both ears, the beside not stamped,
+  a2's K^2 term's sign flipped, the Q8 not rounded back. The host suite
+  passes, 45 of 45, test_settings with the new key. The release build
+  is 291,484 text, 427,768 bss. On the owner's board, 2026-11-28, the
+  UART0 build designs the host's coefficients exactly; at the prompt
+  core 0 30.4% busy, no underruns or late refills, with four
+  cartridges in the Multi-Pak (`out/m16/orchnet/`). Heard on the
+  device by the owner, 2026-11-28, MASH2 from orc41.dsk: "really really
+  good"; the owner confirmed C12 and C14 as 0.047 uF from the sheet.
+  Core 0 67% busy while it played, the owner's reading of the perf
+  line, with four cartridges fitted; no control in the same sitting
+  (the Setup page's RAW would be one).
 
 **Not checked:**
 
+- Core 0's load while the Orchestra-90 plays against a control in the
+  same sitting (FILTERED against RAW), and its underrun and late-refill
+  counters through a whole song.
 - A fresh card set up from the README alone, on the device.
 - The release build on a second board: the owner has one board, the
   Plus 2 W; a Pico 2 W and the default UART1 build stay unchecked.
