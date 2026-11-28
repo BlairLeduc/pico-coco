@@ -617,8 +617,12 @@ static void io_write(coco_t *m, uint16_t a, uint8_t v) {
     unsigned reg = a & 3u;
     if (off < 0x20u) {
         before_pia(m);
-        /* CA2 and CB2 choose the multiplexer's source. */
-        if (cart_heard(m) || (cart_ssc_live(&m->port) && (reg & 1u))) cart_ssc_run(m, access_tick(m));
+        /* CA2 and CB2 choose the multiplexer's source: only a control
+         * register's write can move the bus, so only one brings the
+         * Speech/Sound Cartridge up to it. A data write, the keyboard's
+         * strobe, cannot, and the Orchestra-90's menu, which leaves the
+         * multiplexer on the cartridge, strobes on every pass. */
+        if (cart_ssc_live(&m->port) && (reg & 1u)) cart_ssc_run(m, access_tick(m));
         mc6821_write(&m->pia0, reg, v);
         if (reg & 1u) update_sound(m);   /* CA2 and CB2 choose the source */
         update_irq(m);

@@ -87,11 +87,26 @@ README alone, are not yet done.
   points. Mono costs the same as stereo, raw or filtered: the pcm makes
   both ears and runs both copies of the network whichever way the port
   drains it.
+- **A whole song on the device** (2026-11-28, the owner's board, the
+  UART0 build, four cartridges in the Multi-Pak, orc41.dsk in drive 0;
+  `out/m16/mash2/run.log`). The commands typed over the UART: D, R
+  MASH2, S, P. Through the song's 172 s, every five-second line: no
+  underrun samples, no late refills, no late fields; core 0 67.0-67.6%;
+  the queue never under 513 of 1,024. The disk's reads, before it, cost
+  67 samples (1.8 ms) as core 0 parked for the card, as every disk load
+  does. **Found:** at the Orchestra-90's menu core 0 was 91% busy, and
+  96% after the song, with no underruns but little headroom. The menu
+  leaves the multiplexer on the cartridge and strobes the keyboard at
+  $FF02 on every pass; with the Speech/Sound Cartridge fitted, each
+  PIA0 write brought its TMS7040 up to the tick while the bus heard the
+  cartridge. Only PIA0's control registers can move the bus, so only
+  they now do (`io_write`). On the host, 3,000 fields of the menu with
+  the SSC fitted took 155 ms against 238 ms, 147 ms without it; the
+  host suite passes, test_ssc's speech unchanged. On the board, the
+  same menu at 52.1% (`menu-after2.log`).
 
 **Not checked:**
 
-- The underrun and late-refill counters through a whole Orchestra-90
-  song on the device.
 - A fresh card set up from the README alone, on the device.
 - The release build on a second board: the owner has one board, the
   Plus 2 W; a Pico 2 W and the default UART1 build stay unchecked.
