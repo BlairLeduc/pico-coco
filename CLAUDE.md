@@ -12,9 +12,17 @@ It is a member of the pico-atom family: pico-atom's architecture and MC6847,
 pico-oric's later port layer and parts, and a **new 6809 core** in their
 style (`docs/design.md` §1, §5).
 
-**Status: M19 is done, the RS-232 pak checked on the device; M18,
-M17, M13 and M12 are done** (`docs/design.md` §12.9-§12.11, §17,
-`docs/milestones.md`).
+**Status: M16 is done, the release build on a second board and a
+fresh card from the README; M19, M18, M17, M13 and M12 are done**
+(`docs/design.md` §10, §12.9-§12.11, §17, `docs/milestones.md`).
+M16: the README for a fresh card, attribution (`THIRD-PARTY.md`, Tandy's
+Orchestra-90 schematic in `docs/` and not under the GPL), Page Up and
+Page Down in the Disks page; the PWM's compare value noise-shaped over
+each sample's two periods (`pwmshape.h`, `test_pwmshape`); the
+Orchestra-90's jacks' network from the schematic, filtering the
+cartridge's sound and not the bus (`cart_net`, `pcm.h`,
+`orch90_filter`, `test_orchnet`); a PIA0 data write no longer running
+the Speech/Sound Cartridge up to the tick.
 M19: the Deluxe RS-232 Program Pak (`CART_RS232`, `acia6551.h`), its
 6551 from Synertek's data sheet, /IRQ on the CART line to FIRQ, its ROM
 known by SHA-1 (`rs232.rom`); its line on the USB-C connector, UART0 on
@@ -75,8 +83,9 @@ the snapshot are held pixel for pixel to XRoar's MC6883 and MC6847 by
 the ROMs (`test_keyboard`). **The Dragon and the PAL field are gone**
 (the owner, 2026-11-16): the field's shape is `config.h`'s constants,
 `coco_config_t` has no machine, and M14 is withdrawn. Do not add another
-machine or field back. On the board (the owner's Plus 2 W, the only
-board; it needs the UART0 build), core 1 loads Extended Color BASIC's
+machine or field back. On the board (the owner's Plus 2 W, which the
+probe is on and which needs the UART0 build; the owner's Plus 2 is a
+second board, for the release build, since 2026-11-28), core 1 loads Extended Color BASIC's
 ROMs off the card by SHA-1, or shows the page naming what is missing,
 and presents snapshots in dirty bands with the perf line; core 0 runs
 the CoCo a field at a time, paced on the audio queue (`PICO_COCO_AUDIO=OFF`

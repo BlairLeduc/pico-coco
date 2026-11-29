@@ -6,11 +6,12 @@ and done-when criteria; this file keeps the full record (EL §14.3).
 
 ## M16: the release
 
-On branch `m16`, 2026-11-25 (`design.md` §17, §12.6). **In progress:
-built; the device steps wait on the owner.** Of §17's row: the README,
-attribution, Page Up and Page Down in the Disks page's list; the
-release build on a second board, and a fresh card set up from the
-README alone, are not yet done.
+On branch `m16`, 2026-11-25 to 2026-11-28 (`design.md` §17, §12.6).
+**Done: built, checked on the host, and checked on the owner's two
+boards.** Of §17's row: the README, attribution, Page Up and Page Down
+in the Disks page's list, the release build on a second board, the
+owner's Plus 2, and a fresh card set up from the README alone (all
+2026-11-28 for the last two).
 
 - **The README** rewritten for someone setting up a card: the ROMs by
   SHA-1 and which are needed, the build and flashing, the card's
@@ -104,12 +105,31 @@ README alone, are not yet done.
   the SSC fitted took 155 ms against 238 ms, 147 ms without it; the
   host suite passes, test_ssc's speech unchanged. On the board, the
   same menu at 52.1% (`menu-after2.log`).
+- **The release build with all three** (2026-11-28): `-DPICO_COCO_UART=OFF`
+  at `41b74a5`, copied to the owner's card as `bin/coco.uf2` (SHA-1
+  `9df91a51...`, the card's copy checked against the build) and started
+  by UF2 Loader on the owner's **Plus 2**, a second board beside the
+  Plus 2 W that the probe is on: §17's second board. The owner played songs in the
+  Orchestra-90, heard BASIC's `SOUND` and `PLAY` still correct with the
+  shaped PWM, and read core 0 at 53% at the Orchestra-90's menu with the
+  perf line on.
+- **A fresh card from the README alone** (the owner, 2026-11-28, the
+  Plus 2, the release build at `41b74a5`): a card made from scratch,
+  `coco.ini` as the README gives it, the ROMs in `roms/`, the other
+  folders made and left empty. A BASIC program typed, saved to a new
+  tape with `CSAVE`, `NEW`, and loaded back with `CLOAD`; a new disk
+  made on the Disks page, `DIR` giving ?IO ERROR until `DSKINI 0`
+  formatted it, as a CoCo does with a blank disk; then `DIR`, a program
+  `SAVE`d, `NEW`, and `LOAD`ed back. Findings for the README, left
+  unchanged during the test: `sounds/` is called optional without
+  saying that the drives are synthesised without it or where
+  `step.wav` and `motor.wav` come from; and a new disk is said to be
+  formatted by `DSKINI`, not that nothing else reads it until then.
 
 **Not checked:**
 
-- A fresh card set up from the README alone, on the device.
-- The release build on a second board: the owner has one board, the
-  Plus 2 W; a Pico 2 W and the default UART1 build stay unchecked.
+- A Pico 2 W, and the default UART1 build, on any board: the owner's
+  boards are a Plus 2 W and a Plus 2.
 
 ## M19: the Deluxe RS-232 Program Pak
 

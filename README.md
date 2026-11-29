@@ -95,7 +95,10 @@ Everything the emulator reads or writes is under `/coco/`:
 ```
 
 The folders are made as they are first needed; only `roms/` must be
-there to start.
+there to start. Without `sounds/`, the drives' steps and motor are
+synthesised; with `step.wav` and `motor.wav` there, your own recordings
+are played instead. None is supplied: `tools/drive-sounds.py` cuts the
+two from recordings of a drive.
 
 > [!WARNING]
 > The card must be formatted as FAT32, or FAT16 for small cards.
@@ -175,7 +178,9 @@ Choose DISK CONTROLLER for the cartridge on the *Machine* page, with
 (`F2`) puts an image in a drive: left and right choose the drive, 0 to
 3, Enter opens a folder or inserts an image, Backspace goes up a folder,
 and `Shift`+↑ and `Shift`+↓ page through a long list. The first rows
-empty the drive and make a new disk, which `DSKINI` then formats. A
+empty the drive and make a new disk, which `DSKINI` then formats: as on
+a real CoCo, a blank disk gives `?IO ERROR` to `DIR` and everything else
+until `DSKINI 0` (for drive 0) has formatted it. A
 CoCo SDC card's tree can be copied into `/coco/disks/` whole.
 
 Tandy OS-9 Level One and NitrOS-9 Level 1 boot from their disks with
