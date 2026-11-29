@@ -1168,7 +1168,8 @@ at power-on for the machine's crystal (§13.2). Fixed point throughout.
 **Plumbing and pacing** are the family's without change (EL §6.2, §6.3,
 HW §5.3–5.4): 36,621 Hz at 150 MHz, two chained DMA channels over an
 aligned ring, the refill path in SRAM at priority `0x40`, an SPSC queue of
-compare words, **core 0 paced on the queue**, underrun samples and late
+samples (compare words until 2026-11-28; noise-shaped in the refill,
+below), **core 0 paced on the queue**, underrun samples and late
 refills counted apart, mute still consuming, the late path forced once
 (EL §6.4). Bring-up runs on timer pacing first (EL §6.3).
 
@@ -1268,6 +1269,24 @@ that stands clear of the noise, 40 ms, its peak at 9,000; one
 revolution of the motor, 200 ms, from the steadiest stretch at its
 recording's usual level, its end cross-faded into its start, its RMS
 at 700; both at 36,621 Hz.
+
+**The PWM's quantisation, noise-shaped** (2026-11-28, M16, at the
+owner's report that the Orchestra-90 had noise and static). The host's
+overture matched MAME's recording band for band, within 3 dB from 60 Hz
+to 24 kHz, and did not clip; the static was the board's: each sample
+was scaled by the volume and truncated toward zero to 11 bits, a dead
+zone two codes wide at the mid-point that follows the signal. BASIC's
+6-bit sounds are coarse enough to hide it; the cartridge's smooth 8-bit
+voices are not. The queue now holds samples, the volume applied in
+1/32 of a code, and the refill writes each frame's two periods apart
+through a second-order shaper with half a code of dither
+(`pwmshape.h`, HW §5.12), so the error sits above the audible band.
+Modelled on the overture at volume 4, the error below 4 kHz is 39 dB
+lower than before (truncation's dead zone 9 dB of it) and 10 dB lower
+from 4 to 10 kHz. `test_pwmshape` holds the shaper to rounding and to
+first-order shaping, its idle output to no tone, and its recovery from
+clipping; `test_audio_port` holds the ring to the samples pushed, two
+periods a frame, and to shaping each period.
 
 ---
 
@@ -1755,7 +1774,8 @@ is a stub, and no SDC-DOS is needed to run the disks). The page lists
 one folder: a `..` row with the folder's path inside one, its folders,
 then its images, each in name order without regard to case
 (`dirlist.c`, `test_dirlist`). Enter opens a folder or inserts an
-image, Backspace goes up, never above `/coco/disks/`; the page opens in
+image, Backspace goes up, never above `/coco/disks/`, and Shift+Up and
+Shift+Down page the list a screen at a time (the owner, 2026-11-24); the page opens in
 the folder of the disk in the drive, and a new disk is made in the
 folder shown. Up to 320 entries are held, their names in one 8 KB pool,
 so long names cost only their length: the SDC image's 8.3 names fill
@@ -2241,6 +2261,51 @@ Planted, each failed: the right DAC dropped from the mix, the bus not
 updated after a DAC's write, and a slot of another kind taking the
 DACs' writes. Heard on the device (the owner, 2026-11-25).
 
+**The jacks' network** (2026-11-28, M16, at the owner's report of
+interference across the voices in MASH2, orc41.dsk; Tandy's schematic
+E, `docs/Orchestra-90 Schematic.pdf`). The player writes both DACs
+every 130 cycles, 6,884 Hz, interrupts masked; everything it makes
+above 3,442 Hz is an image of that rate, which in MASH2 stood only
+15 dB under the music, inharmonic with every voice. MAME's recording
+has the same; neither it nor XRoar models what the schematic shows.
+Each DAC is a 74LS374 and an R-2R ladder (R9 and R8, 10 kOhm; R7 and
+R6, 20 kOhm); the ladder drives C11 (C13), 0.1 uF, into a node that
+C12 (C14), 0.047 uF, holds to ground and R5 (R4), 10 kOhm, to the
+inverting input of half a 4558 (IC6), a virtual ground; from the node
+C10 (C9) goes to the jack. The 4558 sums the two nodes, R3 10 kOhm
+across it, and drives the port's SND pin through C7: **the cartridge
+reaches the multiplexer as well as its jacks**, which §12.10's plan
+asked of the schematic; the player never selects the cartridge there,
+and SND is not modelled. The other half buffers a bias from R1 and R2.
+Without C10 and the jack's load, which only shape the response below a
+few hertz where the DC blocker works, node analysis gives H(s) = s C11
+/ (s^2 Rs C11 C12 + s (C11 + C12 + Rs C11 / R5) + 1 / R5), Rs the
+ladder's 10 kOhm: a band-pass with corners near 70 and 770 Hz, -3.6 dB
+at 1 kHz, -12.6 dB at 3.5 kHz and -19 dB at 6,884 Hz against its peak.
+`cart_net` gives it to the pcm, which designs it by the bilinear
+transform at its rate, scaled to a peak gain of 1, and runs it in
+fixed point on the cartridge's mono beside the bus and on the side,
+two copies, so the bus is never filtered (`pcm.h`). `orch90_filter =
+on`, the default, or `off` for the DACs raw; the Setup page's STEREO
+row is now ORCH-90 and cycles STEREO or MONO, FILTERED or RAW, the page
+having no row to spare. `test_orchnet` writes a sine to the left DAC
+through the bus and holds the left ear's gain against the run without
+the network to the network worked from its parts by impedances, within
+0.25 dB from 50 Hz to 3.5 kHz (0.5 allowed), the right ear silent, the
+mono alike; `test_audio` holds the unfiltered sound to its model as
+before, the network off. The board designs the same Q30 coefficients
+as the host (71,859,206, -2,002,176,382, 930,023,412; the boot log's
+audio line). Heard on the owner's board, MASH2 from orc41.dsk: "really
+really good" (2026-11-28); core 0 67% busy while it played, by the
+owner's reading of the perf line, and 65% with RAW in the same sitting.
+At a restart (a power-on, a restored state) and whenever the network
+resumes after not running, its next run starts at rest on its own input
+(the owner's review, #27): its memory belongs to the time before, and
+its 70 Hz pole would ring the last song out; nor is it zeroed, since the
+74LS374s keep their latches through RESET and from zero the network
+would see a step to their level. `test_orchnet` holds all three cases
+flat.
+
 ### 12.11 The Deluxe RS-232 Program Pak
 
 **Built in M19**, 2026-11-25, as the owner asked on 2026-11-24. Tandy
@@ -2625,7 +2690,7 @@ the milestones after it are kept, since documents and commits cite them.
 | **M13** | Discs for the CoCo: the WD1793, the RS-DOS controller with its HALT pacing, Disk BASIC, JVC/DSK images | Disk BASIC runs `DIR`, `LOAD`, `SAVE`, `DSKINI` and `BACKUP` on the host and the device; the CoCo disc archive held to XRoar by screen |
 | ~~M14~~ | **Withdrawn** (D6, the owner, 2026-11-16): the Dragon 32 and 64, DragonDOS and VDK images | — |
 | **M15** | HD6309: **deferred** by the owner, 2026-11-22 (§20) | Its oracle passes in both modes; a 6309 program runs on the device |
-| **M16** | Finish: README, the release build on a second board, attribution | A fresh card and board set up from the README alone |
+| **M16** | Finish: README, the release build on a second board, attribution; Page Up and Page Down in the Disks page's list (the owner, 2026-11-24); the PWM noise-shaped (§10) and the Orchestra-90's jacks' network (§12.10) (the owner's reports, 2026-11-28) | A fresh card and board set up from the README alone; a long list of disks paged a screen at a time |
 | **M17** | The cartridge port as one interface, the ROM cartridge and RS-DOS moved behind it; the Multi-Pak; the SmartWatch as a cartridge for `clock_bb`, its setting and `clock_tc3` dropped; save states with a Multi-Pak, the state's version 2 (§12.5, §12.7, §12.8; the owner, 2026-11-24) | The move changes nothing the tests and the trace diff see; `test_mpi` with its planted bugs; Disk BASIC in a Multi-Pak held to XRoar's by the trace diff; OS-9 booted with the controller in a Multi-Pak, and Tandy OS-9 2.01 reading and setting the date through `clock_bb` with the SmartWatch in slot 4, on the host and the device |
 | **M18** | The sound cartridges: the Speech/Sound Cartridge, its TMS7040, AY-3-8913 and SP0256-AL2, and the Orchestra-90 CC (§12.9, §12.10; the owner, 2026-11-24) | Their registers settled from a primary source; the TMS7000 core held to MAME's by a trace of the firmware; the AY's tests from pico-oric passing; the Orchestra-90 held to XRoar's by the trace diff and the audio test; the speech held to MAME's recording; The Interbank Incident speaking on the device, with Disk BASIC beside it in the Multi-Pak |
 | **M19** | The Deluxe RS-232 Program Pak: its 6551 ACIA and its ROM (§12.11; the owner, 2026-11-24) | Its registers settled from a primary source; the pak's terminal program and an OS-9 serial port exchanging bytes with the host, on the host and the device |
@@ -2692,6 +2757,7 @@ configuration; once settled, it is a constant.
 | The 6551 where the sheet is silent: the idle transmitter's repeated interrupt, divisor 0 as 115,200 baud, an overrun overwriting, RxC unconnected on the pak (§12.11) | MAME's `mos6551.cpp`, read 2026-11-25 | Low | The pak's schematic; a real 6551 |
 | The 6551's IRQ kept until status is read though its source is disabled (§12.11) | The sheet's Figure 8 ("cleared by: read status register"), and Tandy's ACIAPAK, which hangs otherwise (2026-11-25); MAME withdraws it | Medium | A real 6551 |
 | The pak's modem lines: CTS, DCD and DSR read low, ready (§12.11) | Chosen for a three-wire line; the pak's receivers with nothing connected not known | Low | The pak's schematic |
+| The Orchestra-90's jacks' network: the ladder's output resistance, C11 and C13, C12 and C14, R5 and R4 (§12.10) | 10 kOhm, 0.1 uF, 0.047 uF, 10 kOhm, read 2026-11-28 off Tandy's schematic E, C12 and C14 confirmed by the owner from the same sheet; the ladder taken as R-2R, as MAME has it, its output resistance R. Heard on the board as the owner judged right | High for the values; the ladder's topology medium | A clearer copy of the schematic, or the board's parts |
 
 **Settled in M1**, 2026-11-14:
 

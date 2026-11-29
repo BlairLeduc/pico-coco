@@ -166,8 +166,92 @@ own; the C that loads them is our own.
 > Copyright (c) 2020 Raspberry Pi (Trading) Ltd.
 > SPDX-License-Identifier: BSD-3-Clause
 
-The BSD-3-Clause licence's conditions: redistributions of source keep
-the copyright notice, the conditions and the disclaimer; redistributions
-in binary form reproduce them in the documentation; and neither the
-holder's name nor its contributors' may endorse derived products without
-permission. The software is provided as is, without warranty.
+The programs are in the firmware, so the licence travels with it: its
+text is under *The BSD-3-Clause licence* below.
+
+## The SP0256's microsequencer tables — Joseph Zbiciak, by way of MAME
+
+`src/core/sp0256.c` carries two tables from the SP0256 model that
+Joseph Zbiciak wrote for jzIntv and Tim Lindner ported to MAME, as MAME
+0.289's `src/devices/sound/sp0256.cpp` has them (`docs/design.md`
+§12.9): which register each loading opcode's fields go to, how many bits
+each reads, how far each is shifted and how it is applied (`fields`),
+and where each opcode's fields begin and end in each of the four modes
+(`field_index`). They are rewritten in this file's own form; the
+facts are Zbiciak's, from GI's patent. The coefficient quantisation
+(`qtbl`) is the SP0250 data sheet's, taken for the SP0256 as both do.
+The rest of `sp0256.c` is this project's, held to MAME's file by
+`test_sp0256`, which MAME's file is linked into as a tool (below).
+
+> copyright-holders: Joseph Zbiciak, Tim Lindner
+> license: BSD-3-Clause
+
+The tables are in the firmware, so the licence travels with it: its text
+is under *The BSD-3-Clause licence* below.
+
+## The AY's amplitudes — Matthew Westcott
+
+The sixteen amplitudes in `src/core/ay8912.c`, copied from pico-oric,
+are Matthew Westcott's measurements of an AY-3-8912 in a Spectrum 128,
+which he placed in the public domain (comp.sys.sinclair, December 2001;
+quoted in MAME's `ay8910.cpp`). Credited here, though no licence binds
+them.
+
+## MAME, a tool and the SP0256's oracle
+
+Not in the image, and nothing of it in the tree but the SP0256's tables
+above (`docs/design.md` D2, D8, §12.9). `tools/mame/fetch-mame.sh`
+fetches nine of its files at a pinned commit into the gitignored
+`reference/mame/`, to be read; CMake compiles `sp0256.cpp` from there
+into `test_sp0256` alone, through `test/host/mame_sp0256.cpp` and the
+stand-ins in `test/host/mame_shim/`, which are this project's. MAME
+0.289 itself, installed separately, runs the Speech/Sound Cartridge for
+`tools/mame/trace-ssc.sh`, whose trace `test_tms7000` is held to, as a
+separate program sharing nothing with this project's code. MAME is
+distributed under the GPL-2.0-or-later as a whole; `sp0256.cpp` is
+under the BSD-3-Clause, by Joseph Zbiciak and Tim Lindner.
+
+## The Orchestra-90's schematic — Tandy Corporation
+
+`docs/Orchestra-90 Schematic.pdf` is Tandy's *Schematic Diagram E* from
+the documentation of the Orchestra-90 CC Stereo Music Synthesizer
+(26-3143), page 103. It is Tandy Corporation's, and **it is not under the
+GPL-3.0 or any licence of this project's**: it is kept beside the design
+only as the primary source that `docs/design.md` §12.10 and §18 read the
+cartridge's jacks' network from (`cart_net` in `src/core/cart.c`). It is
+not built into the firmware or used by any build or test. Its copyright
+notice and parts information are as printed on the page.
+
+## The BSD-3-Clause licence
+
+The text that the PIO UART programs' and the SP0256 tables' notices
+above refer to, each holder in place of *the copyright holder*:
+
+```
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```

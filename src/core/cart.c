@@ -265,6 +265,24 @@ int32_t cart_side(const coco_t *m) {
     return (v + (v < 0 ? -127 : 127)) / 255;
 }
 
+/* The jacks' network (cart.h), from Tandy's schematic E (§12.10, §18):
+ * the ladder's output resistance, R of its R-2R, the 10 kOhm networks R9
+ * and R8; C11 and C13 0.1 uF; C12 and C14 0.047 uF; R5 and R4 10 kOhm
+ * into the op-amp's inverting input, a virtual ground. C10 and C9, and
+ * whatever the jack drives, only shape the response below a few hertz,
+ * where the pcm's DC blocker works, and are left out. Node analysis
+ * gives H(s) = s C11 / (s^2 Rs C11 C12 + s (C11 + C12 + Rs C11 / R5)
+ * + 1 / R5): a band-pass with corners near 70 Hz and 770 Hz. */
+#define NET_RS   10e3
+#define NET_C11  0.1e-6
+#define NET_C12  0.047e-6
+#define NET_R5   10e3
+
+void cart_net(coco_t *m) {
+    pcm_set_net(&m->pcm, NET_C11, NET_RS * NET_C11 * NET_C12,
+                NET_C11 + NET_C12 + NET_RS * NET_C11 / NET_R5, 1.0 / NET_R5);
+}
+
 /* ---- RESET, events and lines ------------------------------------------ */
 
 void cart_reset_select(coco_t *m) {

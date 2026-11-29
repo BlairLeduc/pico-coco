@@ -7,6 +7,10 @@
  * power-of-two sized and aligned with the hardware read wrap, so a
  * refill held off by a flash erase replays the ring rather than playing
  * whatever follows it in SRAM (hardware-notes.md §7.2).
+ *
+ * The queue holds samples, not compare words: the refill turns each
+ * frame into its two PWM periods through the noise shaper (pwmshape.h,
+ * hardware-notes.md §5.12), which needs the periods written apart.
  */
 
 #include "audio.h"
@@ -20,6 +24,7 @@
 #include "hardware/timer.h"
 
 #include "config.h"
+#include "pwmshape.h"
 
 #define AUDIO_PIN_L 26u   /* PWM5 A, hardware-notes.md §1.1 */
 #define AUDIO_PIN_R 27u   /* PWM5 B */
@@ -44,8 +49,8 @@ _Static_assert((COCO_PCM_QUEUE_LEN & (COCO_PCM_QUEUE_LEN - 1u)) == 0,
  * outside the buffer. */
 static uint32_t s_ring[COCO_DMA_RING_SLOTS] __attribute__((aligned(RING_BYTES)));
 
-/* Compare words, ready to copy. Written by thread context, read by the
- * IRQ, both on core 0. */
+/* Samples, volume applied, as pwmshape_pack makes them; 0 is silence.
+ * Written by thread context, read by the IRQ, both on core 0. */
 static uint32_t s_queue[COCO_PCM_QUEUE_LEN];
 static volatile uint32_t s_head;          /* thread only */
 static volatile uint32_t s_tail;          /* IRQ only    */
@@ -64,7 +69,9 @@ static int s_ch[2];
 static uint32_t s_rate_num, s_rate_den;
 static unsigned s_volume = 256u;
 static bool s_muted;
+static pwmshape_t s_shape;   /* the IRQ's only */
 
+/* A compare word at the mid-point, for the ring before the IRQ runs. */
 #define SILENCE (PWM_MID | (PWM_MID << 16))
 
 /* One half, from the queue. After an underrun the queue simply carries
@@ -75,14 +82,15 @@ static void __not_in_flash_func(fill_half)(uint32_t *dst) {
     uint32_t head = s_head;
     uint32_t under = 0;
     for (unsigned i = 0; i < COCO_DMA_FRAMES_PER_HALF; i++) {
-        uint32_t w = SILENCE;
+        uint32_t w = 0;
         if (s_started) {
             if (tail != head) w = s_queue[tail++ & (COCO_PCM_QUEUE_LEN - 1u)];
             else under++;
         }
-        /* Oversample 2: each frame occupies two slots (EL §6.2). */
-        dst[2u * i] = w;
-        dst[2u * i + 1u] = w;
+        /* Oversample 2: each frame occupies two slots (EL §6.2), shaped
+         * one at a time (pwmshape.h). */
+        dst[2u * i] = pwmshape_word(&s_shape, w);
+        dst[2u * i + 1u] = pwmshape_word(&s_shape, w);
     }
     __compiler_memory_barrier();
     s_tail = tail;
@@ -220,26 +228,19 @@ void audio_set_muted(bool muted) {
     s_muted = muted;
 }
 
-/* One ear's compare value: ±32767 at full volume is ±1023 about the
- * mid-point, 11 bits. */
-static inline uint32_t compare_of(int16_t s) {
-    int32_t v = (int32_t)PWM_MID + ((int32_t)s * (int32_t)s_volume) / (1 << 13);
-    if (v < 0) v = 0;
-    if (v > (int32_t)COCO_PWM_TOP) v = COCO_PWM_TOP;
-    return (uint32_t)v;
-}
-
-static inline uint32_t compare_word(int16_t s) {
-    if (s_muted) return SILENCE;
-    /* Mono, duplicated to both ears (hardware-notes.md §5.1). */
-    uint32_t v = compare_of(s);
-    return v | (v << 16);
+/* A mono sample as the queue holds it: ±32,768 at full volume is
+ * ±1,024 codes about the mid-point, in 1/32 codes (pwmshape.h),
+ * duplicated to both ears (hardware-notes.md §5.1). */
+static inline uint32_t queued_word(int16_t s) {
+    if (s_muted) return 0;
+    int32_t v = pwmshape_in(s, s_volume);
+    return pwmshape_pack(v, v);
 }
 
 /* Left on GP26, channel A, the low half; right on GP27, B, the high. */
-static inline uint32_t compare_pair(int16_t l, int16_t r) {
-    if (s_muted) return SILENCE;
-    return compare_of(l) | (compare_of(r) << 16);
+static inline uint32_t queued_pair(int16_t l, int16_t r) {
+    if (s_muted) return 0;
+    return pwmshape_pack(pwmshape_in(l, s_volume), pwmshape_in(r, s_volume));
 }
 
 void audio_push(const int16_t *pcm, size_t n) {
@@ -248,7 +249,7 @@ void audio_push(const int16_t *pcm, size_t n) {
         /* Full: wait for the next refill. This is the throttle (EL §6.3).
          * The DMA IRQ is on this core, so it is also what wakes us. */
         while (head - s_tail >= COCO_PCM_QUEUE_LEN) __wfi();
-        s_queue[head & (COCO_PCM_QUEUE_LEN - 1u)] = compare_word(pcm[i]);
+        s_queue[head & (COCO_PCM_QUEUE_LEN - 1u)] = queued_word(pcm[i]);
         __compiler_memory_barrier();
         s_head = ++head;
         if (!s_started && head - s_tail >= COCO_PCM_QUEUE_START) s_started = true;
@@ -262,7 +263,7 @@ void audio_push_stereo(const int16_t *lr, size_t n) {
         /* Full: wait for the next refill. This is the throttle (EL §6.3).
          * The DMA IRQ is on this core, so it is also what wakes us. */
         while (head - s_tail >= COCO_PCM_QUEUE_LEN) __wfi();
-        s_queue[head & (COCO_PCM_QUEUE_LEN - 1u)] = compare_pair(lr[2 * i], lr[2 * i + 1]);
+        s_queue[head & (COCO_PCM_QUEUE_LEN - 1u)] = queued_pair(lr[2 * i], lr[2 * i + 1]);
         __compiler_memory_barrier();
         s_head = ++head;
         if (!s_started && head - s_tail >= COCO_PCM_QUEUE_START) s_started = true;

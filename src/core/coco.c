@@ -504,6 +504,8 @@ static inline void sound_stamp(coco_t *m, uint32_t at, uint32_t level) {
     if (level == m->sound_level && out == m->sound_out && side == m->sound_side) return;
     if (out != m->sound_out) pcm_set_level(&m->pcm, at, out);
     if (side != m->sound_side) pcm_set_side(&m->pcm, at, side);
+    /* The cartridges' part of it, as clipped, for their network (pcm.h). */
+    pcm_set_beside(&m->pcm, at, (int32_t)(out - level));
     m->sound_level = level;
     m->sound_out = out;
     m->sound_side = side;
@@ -615,8 +617,12 @@ static void io_write(coco_t *m, uint16_t a, uint8_t v) {
     unsigned reg = a & 3u;
     if (off < 0x20u) {
         before_pia(m);
-        /* CA2 and CB2 choose the multiplexer's source. */
-        if (cart_heard(m) || (cart_ssc_live(&m->port) && (reg & 1u))) cart_ssc_run(m, access_tick(m));
+        /* CA2 and CB2 choose the multiplexer's source: only a control
+         * register's write can move the bus, so only one brings the
+         * Speech/Sound Cartridge up to it. A data write, the keyboard's
+         * strobe, cannot, and the Orchestra-90's menu, which leaves the
+         * multiplexer on the cartridge, strobes on every pass. */
+        if (cart_ssc_live(&m->port) && (reg & 1u)) cart_ssc_run(m, access_tick(m));
         mc6821_write(&m->pia0, reg, v);
         if (reg & 1u) update_sound(m);   /* CA2 and CB2 choose the source */
         update_irq(m);
@@ -728,6 +734,7 @@ void coco_init(coco_t *m, const coco_config_t *cfg) {
     mc6809_init(&m->cpu);
     cart_init(m);
     pcm_init(&m->pcm, 0, COCO_SOUND_LEVEL_MAX, COCO_TICK_HZ, 0, 0);
+    cart_net(m);
     m->vid_bytes_mode = 0x01u;   /* no mode yet (lines_due) */
     map(m);
 }
@@ -857,6 +864,7 @@ void coco_power_on(coco_t *m) {
     pcm_restart(&m->pcm, 0);
     pcm_set_level(&m->pcm, 0, m->sound_out);
     pcm_set_side(&m->pcm, 0, m->sound_side);
+    pcm_set_beside(&m->pcm, 0, (int32_t)(m->sound_out - m->sound_level));
     drivesnd_motor(&m->pcm.drive, false);
     drivesnd_quiet(&m->pcm.drive);
     m->video_split = false;
@@ -1204,6 +1212,7 @@ void coco_restored(coco_t *m) {
     m->sound_side = cart_side(m);
     pcm_set_level(&m->pcm, now, m->sound_out);
     pcm_set_side(&m->pcm, now, m->sound_side);
+    pcm_set_beside(&m->pcm, now, (int32_t)(m->sound_out - m->sound_level));
 }
 
 void coco_key_set(coco_t *m, int row, int col, bool down) {

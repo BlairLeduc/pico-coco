@@ -196,6 +196,10 @@ int main(void) {
                (unsigned long)(rate_num / rate_den % 1000u / 10u),
                (unsigned long)g_coco.pcm.num, (unsigned long)g_coco.pcm.den,
                (unsigned)COCO_DMA_RING_SLOTS, (unsigned)COCO_PCM_QUEUE_LEN);
+    /* The Orchestra-90's network as designed here, to set beside the
+     * host's (pcm.h, design.md §12.10). */
+    log_printf("  audio        : orch90 network b0 %ld a1 %ld a2 %ld (Q30)\n",
+               (long)g_coco.pcm.net_b0, (long)g_coco.pcm.net_a1, (long)g_coco.pcm.net_a2);
 #else
     log_printf("  audio        : off; pacing on the microsecond timer\n");
 #endif

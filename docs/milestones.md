@@ -4,6 +4,143 @@ What each milestone verified, on which board, on what date, and what was
 not checked, newest first. `design.md` §17 holds each milestone's scope
 and done-when criteria; this file keeps the full record (EL §14.3).
 
+## M16: the release
+
+On branch `m16`, 2026-11-25 to 2026-11-28 (`design.md` §17, §12.6).
+**Done: built, checked on the host, and checked on the owner's two
+boards.** Of §17's row: the README, attribution, Page Up and Page Down
+in the Disks page's list, the release build on a second board, the
+owner's Plus 2, and a fresh card set up from the README alone (all
+2026-11-28 for the last two).
+
+- **The README** rewritten for someone setting up a card: the ROMs by
+  SHA-1 and which are needed, the build and flashing, the card's
+  folders, the keys, tapes, disks and OS-9, the cartridges and the
+  Multi-Pak, snapshots, the joystick and layouts, and the settings file.
+  Each claim was checked against the source on 2026-11-25: the menu's
+  labels (`menu.c`), the settings' keys and defaults (`settings.c`), the
+  layouts' key names (`keymap_picocalc.c`) and the tape trap's rules
+  (`tapeio.h`).
+- **Attribution.** `sp0256.c` carries two tables from Zbiciak's SP0256
+  model, BSD-3-Clause by way of MAME, and pointed at `THIRD-PARTY.md`,
+  which had no entry for them; one was added, with the licence's text,
+  which the PIO UART programs' entry now shares, since both are in the
+  firmware. Entries were added too for MAME as a tool (its files fetched
+  into `reference/mame`, `sp0256.cpp` linked into `test_sp0256` alone,
+  MAME 0.289 run for `test_tms7000`'s trace) and for Westcott's
+  public-domain AY amplitudes. The tree was searched for `Copyright`,
+  `SPDX`, `verbatim` and `MAME`; nothing else is another's.
+- **Page Up and Page Down** in the Disks page (the owner, 2026-11-24):
+  Shift+Up and Shift+Down move the selection and the list a screen
+  each, the selection keeping its row, and stop at the ends
+  (`menu.c`). Checked on the owner's Plus 2 W, 2026-11-25, in the
+  release build at `9d10ea0` started from the card by UF2 Loader: the
+  owner paged the disk selector both ways.
+- The release build, `-DPICO_COCO_UART=OFF`, is clean: 289,836 text,
+  427,652 bss.
+- **The PWM's quantisation, noise-shaped** (the owner's report,
+  2026-11-28: the Orchestra-90 had noise and static; `design.md` §10,
+  `hardware-notes.md` §5.12). On the host the overture at the board's
+  36,621 Hz matched MAME's recording band for band, within 3 dB from
+  60 Hz to 24 kHz, the bus at 0 and neither ear clipping; the audio
+  path was unchanged since M18. The fault was `audio.c` truncating each
+  sample toward zero to 11 bits, after the volume. The queue now holds
+  samples and the refill shapes each of a frame's two periods
+  (`pwmshape.h`): second order, half a code of dither, the error fed
+  back clamped. Modelled on the overture at volume 4, the error below
+  4 kHz fell 39 dB and from 4 to 10 kHz 10 dB. `test_pwmshape` (new)
+  and `test_audio_port` (its exact words replaced by a frame's two
+  periods averaging to the sample within 2 codes, and a check that each
+  period is shaped) pass, with their controls failing; planted, each
+  failed: the error's clamp removed, the dither dropped, the second
+  term dropped, the error's sign flipped, both ears on one state, a
+  frame's second period copied from its first, the mute ignored, the
+  volume ignored. The host suite passes, 44 of 44. The release build
+  is 290,092 text, 427,672 bss, 264 and 20 bytes more; `audio_irq`
+  stays in SRAM with the shaper inlined and no calls. On the owner's
+  Plus 2 W, 2026-11-28, the UART0 build at the BASIC prompt with the
+  RS-232 pak and the disk controller fitted: core 0 26.8% busy against
+  25.9% for the build without the shaper in the same sitting, neither
+  with underruns or late refills (`out/m16/shape/`). Heard on the
+  device by the owner, 2026-11-28: "much better".
+- **The Orchestra-90's jacks' network** (`design.md` §12.10, §18; the
+  owner's report, 2026-11-28, of interference across the voices in
+  MASH2 from orc41.dsk, and Tandy's schematic E, now in `docs/`).
+  Rendered on the host from the disk through the Multi-Pak, MASH2's
+  player writes at 6,884 Hz with interrupts masked, never wraps, and
+  its images stood 15 dB under the music. The network from the
+  schematic, a band-pass, now filters the cartridge's sound and not the
+  bus (`cart_net`, `pcm.h`), with `orch90_filter` and the Setup page's
+  ORCH-90 row to compare. `test_orchnet` (new) holds it to the parts
+  within 0.25 dB from 50 Hz to 3.5 kHz; planted, each failed: the
+  side's correction with one sign in both ears, the beside not stamped,
+  a2's K^2 term's sign flipped, the Q8 not rounded back. The host suite
+  passes, 45 of 45, test_settings with the new key. The release build
+  is 291,484 text, 427,768 bss. On the owner's board, 2026-11-28, the
+  UART0 build designs the host's coefficients exactly; at the prompt
+  core 0 30.4% busy, no underruns or late refills, with four
+  cartridges in the Multi-Pak (`out/m16/orchnet/`). Heard on the
+  device by the owner, 2026-11-28, MASH2 from orc41.dsk: "really really
+  good"; the owner confirmed C12 and C14 as 0.047 uF from the sheet.
+  Core 0 67% busy while it played, the owner's reading of the perf
+  line, with four cartridges fitted; 65% with the Setup page's RAW in
+  the same sitting, the owner's control, so the network costs about two
+  points. Mono costs the same as stereo, raw or filtered: the pcm makes
+  both ears and runs both copies of the network whichever way the port
+  drains it.
+- **A whole song on the device** (2026-11-28, the owner's board, the
+  UART0 build, four cartridges in the Multi-Pak, orc41.dsk in drive 0;
+  `out/m16/mash2/run.log`). The commands typed over the UART: D, R
+  MASH2, S, P. Through the song's 172 s, every five-second line: no
+  underrun samples, no late refills, no late fields; core 0 67.0-67.6%;
+  the queue never under 513 of 1,024. The disk's reads, before it, cost
+  67 samples (1.8 ms) as core 0 parked for the card, as every disk load
+  does. **Found:** at the Orchestra-90's menu core 0 was 91% busy, and
+  96% after the song, with no underruns but little headroom. The menu
+  leaves the multiplexer on the cartridge and strobes the keyboard at
+  $FF02 on every pass; with the Speech/Sound Cartridge fitted, each
+  PIA0 write brought its TMS7040 up to the tick while the bus heard the
+  cartridge. Only PIA0's control registers can move the bus, so only
+  they now do (`io_write`). On the host, 3,000 fields of the menu with
+  the SSC fitted took 155 ms against 238 ms, 147 ms without it; the
+  host suite passes, test_ssc's speech unchanged. On the board, the
+  same menu at 52.1% (`menu-after2.log`).
+- **The release build with all three** (2026-11-28): `-DPICO_COCO_UART=OFF`
+  at `41b74a5`, copied to the owner's card as `bin/coco.uf2` (SHA-1
+  `9df91a51...`, the card's copy checked against the build) and started
+  by UF2 Loader on the owner's **Plus 2**, a second board beside the
+  Plus 2 W that the probe is on: §17's second board. The owner played songs in the
+  Orchestra-90, heard BASIC's `SOUND` and `PLAY` still correct with the
+  shaped PWM, and read core 0 at 53% at the Orchestra-90's menu with the
+  perf line on.
+- **The owner's review of #27** (2026-11-28): the ORCH-90 row stepped
+  the same way for left and right; now right and Enter step on and left
+  back (`menu.c`). And the network's memory survived a restart, ringing
+  the last song out as a thump after a power-on or a restored state;
+  now its next run starts at rest on its own input, primed rather than
+  zeroed, as the DACs keep their latches through RESET and zeroing made
+  a worse step (14,105 LSB against the ringing's 6,552, `test_orchnet`).
+  The same when the network resumes after RAW. The row checked on the owner's
+  Plus 2 W at `8d9d78a`: six presses logged, stepping on and back in
+  turn (`out/m16/review/menu.log`).
+- **A fresh card from the README alone** (the owner, 2026-11-28, the
+  Plus 2, the release build at `41b74a5`): a card made from scratch,
+  `coco.ini` as the README gives it, the ROMs in `roms/`, the other
+  folders made and left empty. A BASIC program typed, saved to a new
+  tape with `CSAVE`, `NEW`, and loaded back with `CLOAD`; a new disk
+  made on the Disks page, `DIR` giving ?IO ERROR until `DSKINI 0`
+  formatted it, as a CoCo does with a blank disk; then `DIR`, a program
+  `SAVE`d, `NEW`, and `LOAD`ed back. Findings for the README, left
+  unchanged during the test: `sounds/` is called optional without
+  saying that the drives are synthesised without it or where
+  `step.wav` and `motor.wav` come from; and a new disk is said to be
+  formatted by `DSKINI`, not that nothing else reads it until then.
+
+**Not checked:**
+
+- A Pico 2 W, and the default UART1 build, on any board: the owner's
+  boards are a Plus 2 W and a Plus 2.
+
 ## M19: the Deluxe RS-232 Program Pak
 
 On branch `m19`, 2026-11-25 (`design.md` §12.11, §12.5, §17, §18).

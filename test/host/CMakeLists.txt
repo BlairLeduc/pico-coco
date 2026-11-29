@@ -22,6 +22,8 @@ set(PICO_COCO_HOST_TESTS
     test_smartwatch
     test_mpi
     test_acia
+    test_pwmshape
+    test_orchnet
 )
 
 foreach(t ${PICO_COCO_HOST_TESTS})
