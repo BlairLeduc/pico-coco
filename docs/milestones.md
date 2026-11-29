@@ -120,7 +120,9 @@ owner's Plus 2, and a fresh card set up from the README alone (all
   now its next run starts at rest on its own input, primed rather than
   zeroed, as the DACs keep their latches through RESET and zeroing made
   a worse step (14,105 LSB against the ringing's 6,552, `test_orchnet`).
-  The same when the network resumes after RAW.
+  The same when the network resumes after RAW. The row checked on the owner's
+  Plus 2 W at `8d9d78a`: six presses logged, stepping on and back in
+  turn (`out/m16/review/menu.log`).
 - **A fresh card from the README alone** (the owner, 2026-11-28, the
   Plus 2, the release build at `41b74a5`): a card made from scratch,
   `coco.ini` as the README gives it, the ROMs in `roms/`, the other
