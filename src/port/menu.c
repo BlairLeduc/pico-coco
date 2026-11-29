@@ -81,12 +81,13 @@ enum { T_LIST, T_EJECT, T_REWIND, T_NEW, T_FOCI };
 #define TAPE_BUTTONS (ROW_STATUS - 1)
 #define TAPE_ROWS    (TAPE_BUTTONS - 1 - (ROW_TOP + 1))
 
-/* The Disks page, as pico-oric's: row 0 empties the drive, row 1 makes
- * a new disk for it, then one folder of the card: ".." inside a folder,
- * its folders, its images (dirlist.h); < > choose the drive on any row,
- * Enter opens a folder or inserts an image, Backspace goes up. */
-enum { K_EMPTY, K_NEW, K_FIRST };
-#define DISK_ROWS (ROW_STATUS - 1 - (ROW_TOP + 1))
+/* The Disks page: one folder of the card, ".." inside a folder, its
+ * folders, its images (dirlist.h), then the Tapes page's row of buttons:
+ * one empties the drive, one makes a new disk for it. < > choose the
+ * drive whatever has the focus; Enter opens a folder or inserts an
+ * image, Backspace goes up. */
+enum { K_LIST, K_EJECT, K_NEW, K_FOCI };
+#define DISK_ROWS TAPE_ROWS
 
 /* The Snapshots page, as pico-oric's: the slot, chosen with < > on any
  * of its rows, the three things to do with it, then every slot's state. */
@@ -148,7 +149,8 @@ static struct {
 
     unsigned n_disks;          /* s_disks.n, 0 with no card          */
     bool     disk_up;          /* inside a folder: a ".." row         */
-    int      disk_sel, disk_top;
+    int      disk_sel, disk_top;   /* rows: "..", then s_disks      */
+    int      disk_focus;           /* K_LIST or a button            */
 
     int      machine_sel;
     bool     st_ext;           /* staged: applied only by a power-on */
@@ -227,11 +229,27 @@ static void draw_main(void) {
     }
 }
 
+/* A page's row of buttons, from `first` to `end`, two spaces apart; the
+ * one with the focus inverse. */
+static void draw_buttons(const char *const label[], int first, int end, int focus) {
+    textpage_line(s_scr, TAPE_BUTTONS, "", false);
+    for (int b = first, col = 1; b < end; col += (int)strlen(label[b]) + 2, b++)
+        textpage_put(s_scr, TAPE_BUTTONS, col, label[b], b == focus);
+}
+
+/* The focus after `f` (Tab) or before it (Shift+Tab), among the list,
+ * focus 0, and the buttons to `end`; the list only when it has a row. */
+static int focus_step(int f, int end, bool list, int dir) {
+    do f = (f + end + dir) % end;
+    while (f == 0 && !list);
+    return f;
+}
+
 static void draw_tapes(void) {
     char line[TEXT_COLS + 1];
     textpage_line(s_scr, ROW_TOP, !s.card ? " NO CARD"
                                 : s.n_tapes ? " FILE                  FIRST"
-                                : " NO TAPES IN /COCO/TAPES/", false);
+                                : " NO TAPES IN /COCO/TAPES/", true);
     for (int r = 0; r < TAPE_ROWS; r++) {
         int i = s.tape_top + r;
         line[0] = 0;
@@ -244,13 +262,10 @@ static void draw_tapes(void) {
         textpage_line(s_scr, ROW_TOP + 1 + r, line,
                       s.tape_focus == T_LIST && i == s.tape_sel);
     }
-    static const struct { int col; const char *text; } button[] = {
-        [T_EJECT] = { 1, "[EJECT]" }, [T_REWIND] = { 10, "[REWIND]" },
-        [T_NEW] = { 20, "[NEW TAPE]" },
+    static const char *const button[] = {
+        [T_EJECT] = "[EJECT]", [T_REWIND] = "[REWIND]", [T_NEW] = "[NEW TAPE]",
     };
-    textpage_line(s_scr, TAPE_BUTTONS, "", false);
-    for (int b = T_EJECT; b < T_FOCI; b++)
-        textpage_put(s_scr, TAPE_BUTTONS, button[b].col, button[b].text, b == s.tape_focus);
+    draw_buttons(button, T_EJECT, T_FOCI, s.tape_focus);
 }
 
 /* Which drive an image is in: 0 to 3, or a space. */
@@ -262,7 +277,12 @@ static char drive_of(const char *path) {
 
 /* The row of the folder's first entry, after ".." if there is one. */
 static int disk_first(void) {
-    return K_FIRST + (s.disk_up ? 1 : 0);
+    return s.disk_up ? 1 : 0;
+}
+
+/* The list's rows: ".." and the folder's entries. */
+static int disk_rows(void) {
+    return disk_first() + (int)s.n_disks;
 }
 
 /* The entry a row shows, or NULL for the rows before them. */
@@ -276,18 +296,12 @@ static void draw_disks(void) {
     snprintf(line, sizeof line, " DRIVE < %c >  %.18s", '0' + s_drive,
              !s.card ? "NO CARD" : s.n_disks ? "IMAGE      IN RO"
              : s.disk_up ? "AN EMPTY FOLDER" : "NONE ON THE CARD");
-    textpage_line(s_scr, ROW_TOP, line, false);
+    textpage_line(s_scr, ROW_TOP, line, true);
     for (int r = 0; r < DISK_ROWS; r++) {
         int i = s.disk_top + r;
         const dirlist_entry_t *e = disk_entry(i);
         line[0] = 0;
-        if (i == K_EMPTY) {
-            const char *in = dskio_inserted(s_drive);
-            snprintf(line, sizeof line, " (EMPTY DRIVE %c: %.12s)", '0' + s_drive,
-                     in[0] ? base(in) : "EMPTY");
-        } else if (i == K_NEW) {
-            snprintf(line, sizeof line, " (NEW DISK, FOR DSKINI)");
-        } else if (i == K_FIRST && s.disk_up) {
+        if (i == 0 && s.disk_up) {
             /* Up, beside the folder this is: its end, if it is long. */
             const char *below = dirlist_below(s_disk_dir, DSKIO_DIR);
             size_t n = strlen(below), room = TEXT_COLS - 5u;
@@ -300,10 +314,13 @@ static void draw_disks(void) {
             snprintf(line, sizeof line, " %-24.24s %c  %c", e->name, drive_of(full),
                      (e->flags & DIRLIST_RDONLY) ? '*' : ' ');
         }
-        textpage_line(s_scr, ROW_TOP + 1 + r, line, i == s.disk_sel);
+        textpage_line(s_scr, ROW_TOP + 1 + r, line,
+                      s.disk_focus == K_LIST && i == s.disk_sel);
     }
     if (!g_machine.rsdos)
-        textpage_line(s_scr, ROW_STATUS - 1, " FIT A DISK CONTROLLER: MACHINE", false);
+        textpage_line(s_scr, TAPE_BUTTONS - 1, " FIT A DISK CONTROLLER: MACHINE", false);
+    static const char *const button[] = { [K_EJECT] = "[EJECT]", [K_NEW] = "[NEW DISK]" };
+    draw_buttons(button, K_EJECT, K_FOCI, s.disk_focus);
 }
 
 static void draw_setup(void) {
@@ -708,7 +725,7 @@ static void draw(void) {
     };
     static const char *const keys[] = {
         [P_MAIN] = " ARROWS ENTER  ESC RESUMES",  [P_TAPES] = " ENTER INSERTS  TAB  ESC BACK",
-        [P_DISKS] = " < > DRIVE  ENTER  ESC BACK",
+        [P_DISKS] = " < > DRIVE  ENTER  TAB  ESC BACK",
         [P_SNAPS] = " < > SLOT  ENTER  ESC BACK",
         [P_SETUP] = " < > CHANGES  ESC BACK",     [P_MACHINE] = " < > STAGES  ENTER  ESC BACK",
         [P_ABOUT] = " ESC BACK",                  [P_HELP] = " ESC RESUMES",
@@ -772,7 +789,8 @@ static void disks_load(const char *select) {
     }
     s.n_disks = s_disks.n;
     s.disk_up = dirlist_below(s_disk_dir, DSKIO_DIR)[0] != 0;
-    s.disk_sel = s.n_disks ? disk_first() : s.disk_up ? K_FIRST : K_EMPTY;
+    s.disk_sel = s.n_disks ? disk_first() : 0;
+    s.disk_focus = disk_rows() ? K_LIST : K_EJECT;
     for (unsigned i = 0; select && i < s.n_disks; i++)
         if (strcasecmp(s_disks.e[i].name, select) == 0) s.disk_sel = disk_first() + (int)i;
     s.disk_top = s.disk_sel >= DISK_ROWS ? s.disk_sel - DISK_ROWS + 1 : 0;
@@ -1037,29 +1055,14 @@ static void key_name(uint8_t c) {
 
 /* ---- keys ------------------------------------------------------------------- */
 
-/* The next focus along, or back with Shift+Tab; the list only when it
- * has a tape. */
-static int tape_focus_step(int dir) {
-    int f = s.tape_focus;
-    do f = (f + T_FOCI + dir) % T_FOCI;
-    while (f == T_LIST && !s.n_tapes);
-    return f;
-}
-
 static void key_tapes(uint8_t c) {
     int last = (int)s.n_tapes - 1;
     bool list = s.tape_focus == T_LIST;
     switch (c) {
-    case PICOCALC_KEY_TAB:  s.tape_focus = tape_focus_step(+1); break;
-    case PICOCALC_KEY_HOME: s.tape_focus = tape_focus_step(-1); break;
+    case PICOCALC_KEY_TAB:  s.tape_focus = focus_step(s.tape_focus, T_FOCI, s.n_tapes, +1); break;
+    case PICOCALC_KEY_HOME: s.tape_focus = focus_step(s.tape_focus, T_FOCI, s.n_tapes, -1); break;
     case PICOCALC_KEY_UP:   if (list && s.tape_sel > 0) s.tape_sel--; break;
     case PICOCALC_KEY_DOWN: if (list && s.tape_sel < last) s.tape_sel++; break;
-    case PICOCALC_KEY_LEFT:
-        if (!list && s.tape_focus > T_EJECT) s.tape_focus--;
-        break;
-    case PICOCALC_KEY_RIGHT:
-        if (!list && s.tape_focus < T_NEW) s.tape_focus++;
-        break;
     case PICOCALC_KEY_ENTER:
         if (s.tape_focus == T_EJECT) {
             const char *err = tapeio_insert(s.m, NULL);
@@ -1100,21 +1103,25 @@ static void disks_up(void) {
 }
 
 static void key_disks(uint8_t c) {
-    int last = disk_first() + (int)s.n_disks - 1;
-    if (last < K_FIRST && s.disk_up) last = K_FIRST;
+    int last = disk_rows() - 1;
+    bool list = s.disk_focus == K_LIST;
     switch (c) {
     case PICOCALC_KEY_BACKSPACE:
         disks_up();
         return;
-    case PICOCALC_KEY_UP:   if (s.disk_sel > 0) s.disk_sel--; break;
-    case PICOCALC_KEY_DOWN: if (s.disk_sel < last) s.disk_sel++; break;
+    case PICOCALC_KEY_TAB:  s.disk_focus = focus_step(s.disk_focus, K_FOCI, last >= 0, +1); break;
+    case PICOCALC_KEY_HOME: s.disk_focus = focus_step(s.disk_focus, K_FOCI, last >= 0, -1); break;
+    case PICOCALC_KEY_UP:   if (list && s.disk_sel > 0) s.disk_sel--; break;
+    case PICOCALC_KEY_DOWN: if (list && s.disk_sel < last) s.disk_sel++; break;
     /* A screen at a time, the selection keeping its row (Shift+Up and
      * Shift+Down, HW §6.3; the owner, 2026-11-24). */
     case PICOCALC_KEY_PAGE_UP:
+        if (!list) break;
         s.disk_sel = s.disk_sel > DISK_ROWS ? s.disk_sel - DISK_ROWS : 0;
         s.disk_top = s.disk_top > DISK_ROWS ? s.disk_top - DISK_ROWS : 0;
         break;
     case PICOCALC_KEY_PAGE_DOWN: {
+        if (!list || last < 0) break;
         int top_max = last >= DISK_ROWS ? last - DISK_ROWS + 1 : 0;
         s.disk_sel = s.disk_sel + DISK_ROWS < last ? s.disk_sel + DISK_ROWS : last;
         s.disk_top = s.disk_top + DISK_ROWS < top_max ? s.disk_top + DISK_ROWS : top_max;
@@ -1127,14 +1134,14 @@ static void key_disks(uint8_t c) {
         break;
     case PICOCALC_KEY_ENTER: {
         char d[2] = { (char)('0' + s_drive), 0 };
-        if (s.disk_sel == K_EMPTY) {
+        if (s.disk_focus == K_EJECT) {
             const char *err = dskio_insert(s.m, s_drive, NULL);
             if (err) say(" NOT EMPTIED: %.18s", err);
             else say(" DRIVE %s EMPTIED", d);
-        } else if (s.disk_sel == K_NEW) {
+        } else if (s.disk_focus == K_NEW) {
             if (!s.card) { say(" NO CARD", ""); return; }
             name_start(true);
-        } else if (s.disk_sel == K_FIRST && s.disk_up) {
+        } else if (s.disk_sel == 0 && s.disk_up) {
             disks_up();
         } else if (disk_entry(s.disk_sel)) {
             const dirlist_entry_t *e = disk_entry(s.disk_sel);
