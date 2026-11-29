@@ -74,17 +74,19 @@ _Static_assert(ROW_TOP + I_COUNT + 2 <= ROW_STATUS, "the main page's rows fit");
  * for: with the background's row, none. */
 _Static_assert(ROW_TOP + D_COUNT <= ROW_STATUS, "the Setup page's rows fit");
 
-/* The Tapes page: three things to do with the deck, then the card's
- * tapes. */
-enum { T_EJECT, T_REWIND, T_NEW, T_FIRST };
-#define TAPE_ROWS (ROW_STATUS - 1 - (ROW_TOP + 1))
+/* The Tapes page: the card's tapes, a blank row, then a row of three
+ * buttons for the deck. Tab moves the focus from the list along the
+ * buttons and back (Shift+Tab the other way); Enter acts on what has it. */
+enum { T_LIST, T_EJECT, T_REWIND, T_NEW, T_FOCI };
+#define TAPE_BUTTONS (ROW_STATUS - 1)
+#define TAPE_ROWS    (TAPE_BUTTONS - 1 - (ROW_TOP + 1))
 
 /* The Disks page, as pico-oric's: row 0 empties the drive, row 1 makes
  * a new disk for it, then one folder of the card: ".." inside a folder,
  * its folders, its images (dirlist.h); < > choose the drive on any row,
  * Enter opens a folder or inserts an image, Backspace goes up. */
 enum { K_EMPTY, K_NEW, K_FIRST };
-#define DISK_ROWS TAPE_ROWS
+#define DISK_ROWS (ROW_STATUS - 1 - (ROW_TOP + 1))
 
 /* The Snapshots page, as pico-oric's: the slot, chosen with < > on any
  * of its rows, the three things to do with it, then every slot's state. */
@@ -141,7 +143,8 @@ static struct {
     bool     used[SNAPIO_SLOTS];
 
     unsigned n_tapes;
-    int      tape_sel, tape_top;
+    int      tape_sel, tape_top;   /* into s_list                  */
+    int      tape_focus;           /* T_LIST or a button            */
 
     unsigned n_disks;          /* s_disks.n, 0 with no card          */
     bool     disk_up;          /* inside a folder: a ".." row         */
@@ -232,20 +235,22 @@ static void draw_tapes(void) {
     for (int r = 0; r < TAPE_ROWS; r++) {
         int i = s.tape_top + r;
         line[0] = 0;
-        if (i == T_EJECT) {
-            snprintf(line, sizeof line, " (EJECT)");
-        } else if (i == T_REWIND) {
-            snprintf(line, sizeof line, " (REWIND)");
-        } else if (i == T_NEW) {
-            snprintf(line, sizeof line, " (NEW TAPE)");
-        } else if (i < T_FIRST + (int)s.n_tapes) {
-            const tapeio_entry_t *e = &s_list[i - T_FIRST];
+        if (i < (int)s.n_tapes) {
+            const tapeio_entry_t *e = &s_list[i];
             bool here = strcmp(e->path, tapeio_inserted()) == 0;
             snprintf(line, sizeof line, "%c%-21.21s %-8.8s", here ? '*' : ' ', base(e->path),
                      e->name[0] ? e->name : "(EMPTY)");
         }
-        textpage_line(s_scr, ROW_TOP + 1 + r, line, i == s.tape_sel);
+        textpage_line(s_scr, ROW_TOP + 1 + r, line,
+                      s.tape_focus == T_LIST && i == s.tape_sel);
     }
+    static const struct { int col; const char *text; } button[] = {
+        [T_EJECT] = { 1, "[EJECT]" }, [T_REWIND] = { 10, "[REWIND]" },
+        [T_NEW] = { 20, "[NEW TAPE]" },
+    };
+    textpage_line(s_scr, TAPE_BUTTONS, "", false);
+    for (int b = T_EJECT; b < T_FOCI; b++)
+        textpage_put(s_scr, TAPE_BUTTONS, button[b].col, button[b].text, b == s.tape_focus);
 }
 
 /* Which drive an image is in: 0 to 3, or a space. */
@@ -269,7 +274,7 @@ static const dirlist_entry_t *disk_entry(int row) {
 static void draw_disks(void) {
     char line[TEXT_COLS + 1];
     snprintf(line, sizeof line, " DRIVE < %c >  %.18s", '0' + s_drive,
-             !s.card ? "NO CARD" : s.n_disks ? "IMAGE     IN R/O"
+             !s.card ? "NO CARD" : s.n_disks ? "IMAGE      IN RO"
              : s.disk_up ? "AN EMPTY FOLDER" : "NONE ON THE CARD");
     textpage_line(s_scr, ROW_TOP, line, false);
     for (int r = 0; r < DISK_ROWS; r++) {
@@ -702,7 +707,7 @@ static void draw(void) {
         [P_ABOUT] = " PICO-COCO: ABOUT",  [P_HELP] = " PICO-COCO: KEYS",
     };
     static const char *const keys[] = {
-        [P_MAIN] = " ARROWS ENTER  ESC RESUMES",  [P_TAPES] = " ENTER INSERTS  ESC BACK",
+        [P_MAIN] = " ARROWS ENTER  ESC RESUMES",  [P_TAPES] = " ENTER INSERTS  TAB  ESC BACK",
         [P_DISKS] = " < > DRIVE  ENTER  ESC BACK",
         [P_SNAPS] = " < > SLOT  ENTER  ESC BACK",
         [P_SETUP] = " < > CHANGES  ESC BACK",     [P_MACHINE] = " < > STAGES  ENTER  ESC BACK",
@@ -730,7 +735,8 @@ static void draw(void) {
         textpage_line(s_scr, ROW_KEYS, " ENTER MAKES IT  ESC CANCELS", true);
     } else {
         textpage_line(s_scr, ROW_STATUS, s.status, false);
-        textpage_line(s_scr, ROW_KEYS, keys[s.page], true);
+        textpage_line(s_scr, ROW_KEYS, s.page == P_TAPES && s.tape_focus != T_LIST
+                                       ? " ENTER  TAB  ESC BACK" : keys[s.page], true);
     }
     display_present(s_scr, NULL);
     display_settle();   /* the border now, not at the next key */
@@ -741,9 +747,10 @@ static void draw(void) {
 static void open_tapes(void) {
     s.n_tapes = s.card ? tapeio_list(s_list, COCO_TAPE_LIST_MAX) : 0;
     s.page = P_TAPES;
-    s.tape_sel = T_EJECT;
+    s.tape_sel = 0;
+    s.tape_focus = s.n_tapes ? T_LIST : T_EJECT;
     for (unsigned i = 0; i < s.n_tapes; i++)
-        if (strcmp(s_list[i].path, tapeio_inserted()) == 0) s.tape_sel = T_FIRST + (int)i;
+        if (strcmp(s_list[i].path, tapeio_inserted()) == 0) s.tape_sel = (int)i;
     s.tape_top = s.tape_sel >= TAPE_ROWS ? s.tape_sel - TAPE_ROWS + 1 : 0;
     /* The list in the log too, for a check driven over the UART. */
     for (unsigned i = 0; i < s.n_tapes; i++)
@@ -1008,7 +1015,8 @@ static void name_make(void) {
     say(" IN: %.12s, CSAVE ONTO IT", base(tapeio_inserted()));
     s.n_tapes = tapeio_list(s_list, COCO_TAPE_LIST_MAX);
     for (unsigned i = 0; i < s.n_tapes; i++)
-        if (strcmp(s_list[i].path, tapeio_inserted()) == 0) s.tape_sel = T_FIRST + (int)i;
+        if (strcmp(s_list[i].path, tapeio_inserted()) == 0) s.tape_sel = (int)i;
+    if (s.n_tapes) s.tape_focus = T_LIST;
     if (s.tape_sel >= s.tape_top + TAPE_ROWS) s.tape_top = s.tape_sel - TAPE_ROWS + 1;
 }
 
@@ -1029,26 +1037,45 @@ static void key_name(uint8_t c) {
 
 /* ---- keys ------------------------------------------------------------------- */
 
+/* The next focus along, or back with Shift+Tab; the list only when it
+ * has a tape. */
+static int tape_focus_step(int dir) {
+    int f = s.tape_focus;
+    do f = (f + T_FOCI + dir) % T_FOCI;
+    while (f == T_LIST && !s.n_tapes);
+    return f;
+}
+
 static void key_tapes(uint8_t c) {
-    int last = T_FIRST + (int)s.n_tapes - 1;
+    int last = (int)s.n_tapes - 1;
+    bool list = s.tape_focus == T_LIST;
     switch (c) {
-    case PICOCALC_KEY_UP:   if (s.tape_sel > 0) s.tape_sel--; break;
-    case PICOCALC_KEY_DOWN: if (s.tape_sel < last) s.tape_sel++; break;
+    case PICOCALC_KEY_TAB:  s.tape_focus = tape_focus_step(+1); break;
+    case PICOCALC_KEY_HOME: s.tape_focus = tape_focus_step(-1); break;
+    case PICOCALC_KEY_UP:   if (list && s.tape_sel > 0) s.tape_sel--; break;
+    case PICOCALC_KEY_DOWN: if (list && s.tape_sel < last) s.tape_sel++; break;
+    case PICOCALC_KEY_LEFT:
+        if (!list && s.tape_focus > T_EJECT) s.tape_focus--;
+        break;
+    case PICOCALC_KEY_RIGHT:
+        if (!list && s.tape_focus < T_NEW) s.tape_focus++;
+        break;
     case PICOCALC_KEY_ENTER:
-        if (s.tape_sel == T_EJECT) {
+        if (s.tape_focus == T_EJECT) {
             const char *err = tapeio_insert(s.m, NULL);
             say(err ? " NOT EJECTED: %.18s" : " TAPE EJECTED", err);
-        } else if (s.tape_sel == T_REWIND) {
+        } else if (s.tape_focus == T_REWIND) {
             if (!s.m->tape.inserted) { say(" THE DECK IS EMPTY", ""); return; }
             tapeio_rewind(s.m);
             say(" REWOUND", "");
             return;
-        } else if (s.tape_sel == T_NEW) {
+        } else if (s.tape_focus == T_NEW) {
             if (!s.card) { say(" NO CARD", ""); return; }
             name_start(false);
             return;
         } else {
-            const tapeio_entry_t *e = &s_list[s.tape_sel - T_FIRST];
+            if (!s.n_tapes) return;
+            const tapeio_entry_t *e = &s_list[s.tape_sel];
             const char *err = tapeio_insert(s.m, e->path);
             if (err) { say(" NOT IN: %.22s", err); return; }
             if (e->name[0]) say(e->type == 2 ? " IN: CLOADM\"%.8s\"" : " IN: CLOAD\"%.8s\"", e->name);
