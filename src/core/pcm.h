@@ -83,6 +83,8 @@ typedef struct {
     bool     net_on;         /* on by default; tests turn it off          */
     bool     net_set;        /* pcm_set_net has given a network           */
     bool     beside_on;      /* latched by the first non-zero beside      */
+    bool     net_prime;      /* its next run starts at rest: after a restart,
+                              * or when it did not run the sample before */
     int32_t  beside;
     uint64_t beside_acc;     /* beside x units over the current sample    */
     double   net_n1, net_d2, net_d1, net_d0;

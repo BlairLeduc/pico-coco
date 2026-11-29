@@ -117,6 +117,14 @@ void pcm_restart(pcm_t *p, uint32_t now) {
     p->acc = 0;
     p->side_acc = 0;
     p->beside_acc = 0;
+    /* The network's memory belongs to the time before: its slowest pole,
+     * near 70 Hz, would ring the last song out after a power-on or a
+     * restored state. Nor is it zeroed: the DACs keep their latches
+     * through RESET, so from zero it would see a step to their level.
+     * The next sample starts it at rest on its own input instead, which,
+     * the network passing no DC, is silence. The DC blocker keeps its
+     * state, so the change makes no step there (pcm.h). */
+    p->net_prime = true;
 }
 
 static inline int16_t clamp16(int32_t y) {
@@ -169,12 +177,22 @@ static void COCO_HOT1(emit)(pcm_t *p, uint64_t acc, int64_t side_acc, uint64_t b
     int32_t dm = 0, ds = 0;
     if (p->beside_on && p->net_on && p->net_set) {
         int32_t b = signed_sample(p, (int64_t)beside_acc);
+        int32_t sd = p->side_on ? signed_sample(p, side_acc) : 0;
+        if (p->net_prime) {
+            p->nb_x1 = p->nb_x2 = b;
+            p->ns_x1 = p->ns_x2 = sd;
+            p->nb_y1 = p->nb_y2 = p->ns_y1 = p->ns_y2 = 0;
+            p->net_prime = false;
+        }
         dm = net(p, b, &p->nb_x1, &p->nb_x2, &p->nb_y1, &p->nb_y2) - b;
         if (p->side_on) {
-            int32_t sd = signed_sample(p, side_acc);
             ds = net(p, sd, &p->ns_x1, &p->ns_x2, &p->ns_y1, &p->ns_y2) - sd;
         }
         x += dm;
+    } else {
+        /* Off, or nothing beside the bus yet: when it runs again it
+         * starts at rest, as after a restart. */
+        p->net_prime = true;
     }
     int32_t y = p->dc_block ? block(x, &p->hp_x, &p->hp_y) : x;
     int32_t drive = drivesnd_sounding(&p->drive) ? drivesnd_next(&p->drive, p->start) : 0;

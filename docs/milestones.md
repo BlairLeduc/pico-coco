@@ -113,6 +113,14 @@ owner's Plus 2, and a fresh card set up from the README alone (all
   Orchestra-90, heard BASIC's `SOUND` and `PLAY` still correct with the
   shaped PWM, and read core 0 at 53% at the Orchestra-90's menu with the
   perf line on.
+- **The owner's review of #27** (2026-11-28): the ORCH-90 row stepped
+  the same way for left and right; now right and Enter step on and left
+  back (`menu.c`). And the network's memory survived a restart, ringing
+  the last song out as a thump after a power-on or a restored state;
+  now its next run starts at rest on its own input, primed rather than
+  zeroed, as the DACs keep their latches through RESET and zeroing made
+  a worse step (14,105 LSB against the ringing's 6,552, `test_orchnet`).
+  The same when the network resumes after RAW.
 - **A fresh card from the README alone** (the owner, 2026-11-28, the
   Plus 2, the release build at `41b74a5`): a card made from scratch,
   `coco.ini` as the README gives it, the ROMs in `roms/`, the other

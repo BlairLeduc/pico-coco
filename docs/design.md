@@ -2298,6 +2298,13 @@ as the host (71,859,206, -2,002,176,382, 930,023,412; the boot log's
 audio line). Heard on the owner's board, MASH2 from orc41.dsk: "really
 really good" (2026-11-28); core 0 67% busy while it played, by the
 owner's reading of the perf line, and 65% with RAW in the same sitting.
+At a restart (a power-on, a restored state) and whenever the network
+resumes after not running, its next run starts at rest on its own input
+(the owner's review, #27): its memory belongs to the time before, and
+its 70 Hz pole would ring the last song out; nor is it zeroed, since the
+74LS374s keep their latches through RESET and from zero the network
+would see a step to their level. `test_orchnet` holds all three cases
+flat.
 
 ### 12.11 The Deluxe RS-232 Program Pak
 

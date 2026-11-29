@@ -1364,19 +1364,19 @@ static void key_setup(uint8_t c) {
         g_ui.disk_sounds = !g_ui.disk_sounds;
         log_core1("  setup        : disk sounds %s\n", g_ui.disk_sounds ? "on" : "off");
         break;
-    case D_STEREO:
-        /* Stereo filtered, stereo raw, mono filtered, mono raw. */
-        if (g_ui.orch90_filter) {
-            g_ui.orch90_filter = false;
-        } else {
-            g_ui.orch90_filter = true;
-            g_ui.stereo = !g_ui.stereo;
-        }
+    case D_STEREO: {
+        /* Stereo filtered, stereo raw, mono filtered, mono raw: right and
+         * Enter step on through them, left back. */
+        int at = (g_ui.stereo ? 0 : 2) + (g_ui.orch90_filter ? 0 : 1);
+        at = (at + (dir < 0 ? 3 : 1)) % 4;
+        g_ui.stereo = at < 2;
+        g_ui.orch90_filter = (at & 1) == 0;
         say(" ORCH-90: %s", g_ui.stereo ? (g_ui.orch90_filter ? "STEREO, FILTERED" : "STEREO, RAW")
                                         : (g_ui.orch90_filter ? "MONO, FILTERED" : "MONO, RAW"));
         log_core1("  setup        : stereo %s, orch90 filter %s\n", g_ui.stereo ? "on" : "off",
                   g_ui.orch90_filter ? "on" : "off");
         break;
+    }
     }
 }
 
