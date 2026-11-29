@@ -35,6 +35,11 @@
 #include "pwmshape.h"
 #include "test_util.h"
 
+/* glibc declares M_PI only outside strict ISO C, which the build asks for. */
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 #define RATE  (150000000.0 / 2048.0)   /* PWM periods a second */
 #define N     8192                     /* FFT length            */
 

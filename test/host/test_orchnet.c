@@ -31,6 +31,11 @@
 #include "coco.h"
 #include "test_util.h"
 
+/* glibc declares M_PI only outside strict ISO C, which the build asks for. */
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 static coco_t  g_m;
 static uint8_t rom[COCO_ROM_HALF];
 
