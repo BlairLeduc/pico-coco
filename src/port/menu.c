@@ -1,17 +1,17 @@
 /* menu.c — the emulator's menu and pause (menu.h, design.md §14).
  *
- * pico-oric's menu, page for page and row for row, so that the family
- * reads as one: the same items in the same order, the same function
- * keys, and Esc going back a page, or to the guest from the main page or
- * a page a key opened. On the CoCo's 32 cells and in capitals. The Disks
- * page (the CoCo's word, §12.6), on F2, puts the card's images in the
- * four drives, empties one, or makes a new disk for DSKINI (dskio.h).
- * The Snapshots page saves, loads and deletes four slots (§12.5,
- * snapio.h). The Machine page stages BASIC, the RAM and the cartridge,
- * the RS-DOS controller among them (§14).
- * Setup has the Keys row, which goes round the standard map, the
- * keyboard joystick as either stick and the card's layouts (keymapio.h),
- * and Fast tape, off for the tape's signal (cassette.h).
+ * The pages are docs/menus.txt's, the owner's design (2026-11-29): the
+ * main page's media and settings, then its commands, a row apart; Esc
+ * goes back a page, or to the guest from the main page or a page a key
+ * opened. On the CoCo's 32 cells and in capitals. The Tapes, Disks
+ * (the CoCo's word, §12.6) and Snapshots pages are a list with a row of
+ * buttons under it, Tab between them. Setup has the picture, the arrows
+ * (the keyboard joystick as either stick, or a card layout, keymapio.h),
+ * the backlight, the volume and Fast tape; Status the two lines over the
+ * picture. The Cartridge page stages the port, a single cartridge or a
+ * Multi-Pak's four slots, with the settings of the cartridge chosen
+ * under it, and applies it by a restart (§12.8). The machine is 64K and
+ * Extended Color BASIC: the menu offers no other (the owner, 2026-11-29).
  */
 
 #include "menu.h"
@@ -58,21 +58,32 @@
 #define BKL_STEP   16u
 #define BKL_LOWEST 16u
 
+/* The power-off delay written to the southbridge, in seconds; it takes
+ * no less than 6 (hardware-notes.md §6). */
+#define POWER_OFF_S 6u
+
 /* The page: a title, the rows from row 2, and at the foot the status
  * row and the keys that work here (§14). */
 #define ROW_TOP    2
 #define ROW_STATUS (TEXT_ROWS - 2)
 #define ROW_KEYS   (TEXT_ROWS - 1)
 
-enum { I_TAPES, I_DISKS, I_SNAPS, I_SETUP, I_MACHINE, I_RESET, I_POWER, I_SAVE, I_SHELL,
+/* The main page: the pages, a blank row, then the commands. */
+enum { I_TAPES, I_DISKS, I_SNAPS, I_SETUP, I_CART, I_STATUS, I_SOFT, I_HARD, I_SAVE, I_SHELL,
        I_ABOUT, I_COUNT };
+#define MAIN_ROW(i) (ROW_TOP + (i) + ((i) >= I_SOFT))
+_Static_assert(MAIN_ROW(I_COUNT - 1) < ROW_STATUS, "the main page's rows fit");
 
-enum { D_STATUS, D_PERF, D_BACKLIGHT, D_VOLUME, D_KEYS, D_FAST, D_VDG, D_ARTEFACTS, D_PHASE,
-       D_BACKGROUND, D_DISK_SOUNDS, D_STEREO, D_COUNT };
-_Static_assert(ROW_TOP + I_COUNT + 2 <= ROW_STATUS, "the main page's rows fit");
-/* The layout's bindings go below the rows, as many as there is room
- * for: with the background's row, none. */
-_Static_assert(ROW_TOP + D_COUNT <= ROW_STATUS, "the Setup page's rows fit");
+/* Setup's rows, in groups a blank row apart: the picture, the arrows,
+ * the backlight and volume, the tape. */
+enum { D_CPU, D_VDG, D_ARTEFACTS, D_PHASE, D_BACKGROUND, D_ARROWS, D_BACKLIGHT, D_VOLUME, D_FAST,
+       D_COUNT };
+static const int k_setup_row[D_COUNT] = { 2, 3, 4, 5, 6, 8, 10, 11, 13 };
+_Static_assert(13 < ROW_STATUS, "the Setup page's rows fit");
+
+/* The Status page: the perf line and the status line, which shows the
+ * media (status.h). */
+enum { U_PERF, U_MEDIA, U_COUNT };
 
 /* The Tapes page: the card's tapes, a blank row, then a row of three
  * buttons for the deck. Tab moves the focus from the list along the
@@ -95,12 +106,18 @@ enum { K_LIST, K_EJECT, K_NEW, K_FOCI };
 enum { N_LIST, N_SAVE, N_DELETE, N_FOCI };
 _Static_assert(ROW_TOP + 1 + (int)SNAPIO_SLOTS < TAPE_BUTTONS, "the Snapshots page's rows fit");
 
-/* The Machine page: BASIC, the RAM and the cartridge staged, and the
- * power-on that applies them. */
-/* The slots and the switch show only with a Multi-Pak (§12.8). */
-enum { M_BASIC, M_RAM, M_CART, M_SLOT1, M_SLOT2, M_SLOT3, M_SLOT4, M_SWITCH, M_APPLY, M_COUNT };
-_Static_assert(M_SLOT4 - M_SLOT1 + 1 == COCO_MPI_SLOTS, "a row for each slot");
-_Static_assert(ROW_TOP + M_COUNT + 2 <= ROW_STATUS, "the Machine page's rows fit");
+/* The Cartridge page's rows. CONNECT chooses one cartridge or a
+ * Multi-Pak; one cartridge has CART, a Multi-Pak SWITCH and its slots
+ * (§12.8). Under them, the settings of the cartridge chosen, or of the
+ * slot last chosen: a ROM cartridge's image, the disk controller's ROM
+ * and its drives' sounds, the Orchestra-90's stereo and filter. Then
+ * the Tapes page's row of buttons, with one: Apply and restart. */
+enum { C_CONNECT, C_CART, C_SWITCH, C_SLOT1, C_SLOT2, C_SLOT3, C_SLOT4, C_SUB1, C_SUB2, C_APPLY,
+       C_COUNT };
+_Static_assert(C_SLOT4 - C_SLOT1 + 1 == COCO_MPI_SLOTS, "a row for each slot");
+enum { S_NONE, S_ROM, S_RSDOS_ROM, S_SNDS, S_STEREO, S_FILTER };
+#define CART_SUB_ROW_MPI 10   /* the slots' settings, under a blank row */
+_Static_assert(CART_SUB_ROW_MPI + 1 < TAPE_BUTTONS, "the Cartridge page's rows fit");
 
 static coco_frame_t *s_scr;
 static settings_t    s_file;       /* what the file says, for the save */
@@ -114,19 +131,20 @@ static char           s_disk_dir[COCO_PATH_MAX] = DSKIO_DIR;   /* likewise   */
 static char           s_carts[COCO_CART_LIST_MAX][COCO_PATH_MAX];
 static uint32_t       s_cart_size[COCO_CART_LIST_MAX];   /* bytes, as listed */
 
-static const unsigned k_rams[4] = { 4u, 16u, 32u, 64u };
-
-/* The Machine page's cartridge and slot rows: none, the RS-DOS
- * controller, a Multi-Pak (the cartridge row's) or the SmartWatch (a
- * slot's), then the card's images by index, and past them, n_carts + s,
- * slot s's running image if the card no longer lists it. */
+/* A cartridge choice, the single cartridge's or a slot's: none, the
+ * RS-DOS controller, the SmartWatch (a slot's), the Speech/Sound
+ * Cartridge, the Orchestra-90, the RS-232 pak, a ROM cartridge whose
+ * image is not chosen, then the card's images by index, and past them,
+ * n_carts + s, slot s's running image if the card no longer lists it
+ * (the single cartridge's is slot 0's). */
 #define MENU_CART_NONE       (-1)
 #define MENU_CART_RSDOS      (-2)
-#define MENU_CART_MPI        (-3)
 #define MENU_CART_SMARTWATCH (-4)
 #define MENU_CART_SSC        (-5)
 #define MENU_CART_ORCH90     (-6)
 #define MENU_CART_RS232      (-7)
+#define MENU_CART_ROM_NONE   (-8)
+#define CART_POS_SINGLE      COCO_MPI_SLOTS   /* the image remembered per slot, then single's */
 static unsigned       s_slot;      /* the Snapshots page's, kept between openings */
 
 static struct {
@@ -136,11 +154,12 @@ static struct {
     bool     done;
     bool     direct;          /* opened at a page: closing it resumes */
     int      item;
-    enum { P_MAIN, P_TAPES, P_DISKS, P_SNAPS, P_SETUP, P_MACHINE, P_ABOUT, P_HELP } page;
+    enum { P_MAIN, P_TAPES, P_DISKS, P_SNAPS, P_SETUP, P_CART, P_STATUS, P_ABOUT, P_HELP } page;
     char     status[TEXT_COLS + 1];
     int      battery;
 
     int      setup_sel;
+    int      status_sel;
 
     int      snap_focus;           /* N_LIST or a button            */
     bool     used[SNAPIO_SLOTS];
@@ -155,13 +174,14 @@ static struct {
     int      disk_sel, disk_top;   /* rows: "..", then s_disks      */
     int      disk_focus;           /* K_LIST or a button            */
 
-    int      machine_sel;
-    bool     st_ext;           /* staged: applied only by a power-on */
-    unsigned st_ram;           /* index into k_rams                  */
-    int      st_cart;          /* MENU_CART_*, else into s_carts      */
-    int      run_cart;         /* the running cartridge's             */
+    int      cart_sel;         /* C_*                                 */
+    bool     cart_in;          /* in the settings rows, by Enter      */
+    unsigned cart_slot;        /* the slot the settings rows are for  */
+    bool     st_mpi, run_mpi;  /* staged: applied only by a restart   */
+    int      st_cart, run_cart;    /* the single cartridge's choice */
     int      st_slot[COCO_MPI_SLOTS], run_slot[COCO_MPI_SLOTS];   /* likewise */
     unsigned st_switch, run_switch;   /* 0 to 3                       */
+    int      rom_pick[COCO_MPI_SLOTS + 1];   /* the image a ROM cartridge comes back to */
     unsigned n_carts;
 
     struct {
@@ -194,12 +214,6 @@ static const char *base(const char *path) {
     return b ? b + 1 : path;
 }
 
-static unsigned ram_index(unsigned ram_k) {
-    for (unsigned i = 0; i < 4; i++)
-        if (k_rams[i] == ram_k) return i;
-    return 3;
-}
-
 /* The machine as a line: "64K EXTENDED COLOR BASIC", "4K COLOR BASIC
  * 1.1", for the BASIC that RAM runs (roms.h). */
 static const char *machine_name(bool ext, unsigned ram_k) {
@@ -213,22 +227,19 @@ static const char *machine_name(bool ext, unsigned ram_k) {
 
 /* ---- drawing ------------------------------------------------------------- */
 
+/* The shell's loader started us: Exit to shell, else Power off. */
+static bool shell_item(void) {
+    return picocalc_shell_loader_present();
+}
+
 static void draw_main(void) {
     static const char *const items[I_COUNT] = {
-        " TAPES...", " DISKS...", " SNAPSHOTS...", " SETUP...", " MACHINE...", " RESET",
-        " POWER OFF/ON", " SAVE SETTINGS", " EXIT TO SHELL", " ABOUT...",
+        " TAPES...", " DISKS...", " SNAPSHOTS...", " SETUP...", " CARTRIDGE...", " STATUS...",
+        " SOFT RESET", " HARD RESET", " SAVE SETTINGS", " EXIT TO SHELL", " ABOUT...",
     };
-    for (int i = 0; i < I_COUNT; i++)
-        textpage_line(s_scr, ROW_TOP + i, items[i], i == s.item);
-    /* Under the items, a row apart. The tape is not repeated here: the
-     * status line and the Tapes page show it (the owner, 2026-11-22). */
-    char line[TEXT_COLS + 1];
-    snprintf(line, sizeof line, " %.30s", machine_name(g_machine.extended, g_machine.ram_k));
-    textpage_line(s_scr, ROW_TOP + I_COUNT + 1, line, false);
-    if (g_machine.rsdos) {
-        const char *d = dskio_inserted(0);
-        snprintf(line, sizeof line, " DISK 0: %.23s", d[0] ? base(d) : "NONE");
-        textpage_line(s_scr, ROW_TOP + I_COUNT + 2, line, false);
+    for (int i = 0; i < I_COUNT; i++) {
+        const char *t = i == I_SHELL && !shell_item() ? " POWER OFF" : items[i];
+        textpage_line(s_scr, MAIN_ROW(i), t, i == s.item);
     }
 }
 
@@ -321,87 +332,86 @@ static void draw_disks(void) {
                       s.disk_focus == K_LIST && i == s.disk_sel);
     }
     if (!g_machine.rsdos)
-        textpage_line(s_scr, TAPE_BUTTONS - 1, " FIT A DISK CONTROLLER: MACHINE", false);
+        textpage_line(s_scr, TAPE_BUTTONS - 1, " NO DISK CONTROLLER: CARTRIDGE", false);
     static const char *const button[] = { [K_EJECT] = "[EJECT]", [K_NEW] = "[NEW DISK]" };
     draw_buttons(button, K_EJECT, K_FOCI, s.disk_focus);
 }
 
+/* A row of Setup's or Status's: its name, then its value between < >,
+ * cut to the 11 characters the row has room for. */
+static void setting_line(char line[TEXT_COLS + 1], const char *name, const char *value) {
+    snprintf(line, TEXT_COLS + 1, " %-16s< %.11s >", name, value);
+}
+
+/* The layout as the Arrows row names it: the keyboard joystick as the
+ * left or right stick, analog or digital, the standard map's arrow keys,
+ * or a card layout by its name (keymatrix.h). */
+static const char *arrows_label(void) {
+    static const char *const stick[KEYLAYOUT_BUILTINS] = {
+        [KEYLAYOUT_L_ANALOG] = "L ANALOG",   [KEYLAYOUT_L_DIGITAL] = "L DIGITAL",
+        [KEYLAYOUT_R_DIGITAL] = "R DIGITAL", [KEYLAYOUT_R_ANALOG] = "R ANALOG",
+    };
+    const keylayout_t *l = g_ui.layout;
+    if (!l) return "KEYS";
+    for (unsigned i = 0; i < KEYLAYOUT_BUILTINS && i < keylayout_builtin_len; i++)
+        if (l == &keylayout_builtin[i]) return stick[i];
+    return l->name;
+}
+
 static void draw_setup(void) {
-    char line[TEXT_COLS + 1];
+    char line[TEXT_COLS + 1], n[4];
     for (int i = 0; i < D_COUNT; i++) {
         switch (i) {
-        case D_STATUS:
-            snprintf(line, sizeof line, " STATUS LINE     < %s >", on_off(g_ui.status));
-            break;
-        case D_PERF:
-            snprintf(line, sizeof line, " PERF LINE       < %s >", on_off(g_ui.perf_line));
-            break;
-        case D_BACKLIGHT:
-            snprintf(line, sizeof line, " BACKLIGHT       < %u >", g_ui.backlight);
-            break;
-        case D_VOLUME:
-            snprintf(line, sizeof line, " VOLUME          < %u >", g_ui.volume);
-            break;
-        case D_KEYS:
-            /* In the column the others use; a card layout's name is cut
-             * to the 11 characters that leave room for " >". */
-            snprintf(line, sizeof line, " KEYS            < %.11s >",
-                     g_ui.layout ? g_ui.layout->name : "STANDARD");
-            break;
-        case D_FAST:
-            snprintf(line, sizeof line, " FAST TAPE       < %s >", on_off(g_ui.fast_tape));
+        case D_CPU:
+            setting_line(line, "CPU", "6809");
             break;
         case D_VDG:
             /* The CoCo 2B's VDG, with lower case (display.h). */
-            snprintf(line, sizeof line, " VDG             < %s >",
-                     g_ui.vdg_t1 ? "6847T1" : "6847");
+            setting_line(line, "VDG", g_ui.vdg_t1 ? "6847T1" : "6847");
             break;
         case D_ARTEFACTS: {
             /* §9.5: XRoar's 2-bit renderer's, or its 5-bit one's. */
-            static const char *const how[3] = { "OFF", "SIMPLE", "FULL" };
-            snprintf(line, sizeof line, " ARTIFACTS       < %s >", how[g_ui.artefacts % 3u]);
+            static const char *const how[3] = { "NONE", "SIMPLE", "FULL" };
+            setting_line(line, "ARTIFACTS", how[g_ui.artefacts % 3u]);
             break;
         }
-        case D_PHASE: {
-            /* The phase drawn now; "random" chooses at each reset. */
-            const char *now = g_ui.artefact_red ? "RED" : "BLUE";
-            if (g_ui.artefact_phase == SETTINGS_PHASE_RANDOM)
-                snprintf(line, sizeof line, " PHASE   < RANDOM, NOW %s >", now);
-            else
-                snprintf(line, sizeof line, " PHASE           < %s >", now);
+        case D_PHASE:
+            /* "Random" chooses at each reset; the status row says so. */
+            setting_line(line, "PHASE",
+                         g_ui.artefact_phase == SETTINGS_PHASE_RANDOM ? "RANDOM"
+                         : g_ui.artefact_red                           ? "RED"
+                                                                       : "BLUE");
             break;
-        }
         case D_BACKGROUND:
             /* pico-atom's: the datasheet's dark green or orange, or black (§9.5). */
-            snprintf(line, sizeof line, " BACKGROUND      < %s >", g_ui.dark_bg ? "DARK" : "BLACK");
+            setting_line(line, "BACKGROUND", g_ui.dark_bg ? "DARK" : "BLACK");
             break;
-        case D_DISK_SOUNDS:
-            /* The drives' steps and motor (drivesnd.h). */
-            snprintf(line, sizeof line, " DISK SOUNDS     < %s >", on_off(g_ui.disk_sounds));
+        case D_ARROWS:
+            setting_line(line, "ARROWS", arrows_label());
             break;
-        case D_STEREO:
-            /* An Orchestra-90's two DACs, each to its own ear or both to
-             * both, and through its jacks' network or raw (§12.10): the
-             * page has no row to spare, so the two settings share one. */
-            snprintf(line, sizeof line, " ORCH-90  < %s, %s >", g_ui.stereo ? "STEREO" : "MONO",
-                     g_ui.orch90_filter ? "FILTERED" : "RAW");
+        case D_BACKLIGHT:
+            snprintf(n, sizeof n, "%u", g_ui.backlight % 100u);
+            setting_line(line, "BACKLIGHT", n);
+            break;
+        case D_VOLUME:
+            snprintf(n, sizeof n, "%u", g_ui.volume % 100u);
+            setting_line(line, "VOLUME", n);
+            break;
+        case D_FAST:
+            setting_line(line, "FAST TAPE", on_off(g_ui.fast_tape));
             break;
         }
-        textpage_line(s_scr, ROW_TOP + i, line, i == s.setup_sel);
+        textpage_line(s_scr, k_setup_row[i], line, i == s.setup_sel);
     }
-    /* The layout in force, two bindings a row as a .map file writes them
-     * (keymatrix.h). */
-    const keylayout_t *l = g_ui.layout;
-    int row = ROW_TOP + D_COUNT;
-    for (unsigned i = 0; l && i < l->n && row < ROW_STATUS; i += 2, row++) {
-        char a[16] = "", b[16] = "";
-        keymap_binding_str(&l->bind[i], a, sizeof a);
-        if (i + 1u < l->n) keymap_binding_str(&l->bind[i + 1u], b, sizeof b);
-        for (char *c = a; *c; c++) *c = (char)toupper((unsigned char)*c);
-        for (char *c = b; *c; c++) *c = (char)toupper((unsigned char)*c);
-        snprintf(line, sizeof line, " %-15s%s", a, b);
-        textpage_line(s_scr, row, line, false);
-    }
+}
+
+/* The perf line and the status line, which names the media (status.h). */
+static void draw_status_page(void) {
+    char line[TEXT_COLS + 1];
+    setting_line(line, "PERFORMANCE", on_off(g_ui.perf_line));
+    textpage_line(s_scr, ROW_TOP + U_PERF, line, s.status_sel == U_PERF);
+    setting_line(line, "MEDIA", on_off(g_ui.status));
+    textpage_line(s_scr, ROW_TOP + U_MEDIA, line, s.status_sel == U_MEDIA);
 }
 
 static void draw_snaps(void) {
@@ -423,53 +433,55 @@ static void draw_snaps(void) {
     draw_buttons(button, N_SAVE, N_FOCI, s.snap_focus);
 }
 
-static bool mpi_staged(void) { return s.st_cart == MENU_CART_MPI; }
+/* ---- the Cartridge page ---------------------------------------------------- */
 
-static bool machine_row_shown(int r) {
-    return (r < M_SLOT1 || r > M_SWITCH) || mpi_staged();
+/* A ROM cartridge, its image chosen or not. */
+static bool is_rom(int c) {
+    return c >= 0 || c == MENU_CART_ROM_NONE;
 }
 
-static bool machine_changed(int r) {
-    if (!machine_row_shown(r)) return false;
-    bool was_mpi = s.run_cart == MENU_CART_MPI;
-    switch (r) {
-    case M_BASIC: return s.st_ext != g_machine.extended;
-    case M_RAM:   return k_rams[s.st_ram] != g_machine.ram_k;
-    case M_CART:  return s.st_cart != s.run_cart;
-    case M_SWITCH: return !was_mpi || s.st_switch != s.run_switch;
-    case M_SLOT1: case M_SLOT2: case M_SLOT3: case M_SLOT4:
-        return !was_mpi || s.st_slot[r - M_SLOT1] != s.run_slot[r - M_SLOT1];
-    }
-    return false;
+/* The staged choice at a position: a slot, or CART_POS_SINGLE. */
+static int *cart_at(unsigned pos) {
+    return pos == CART_POS_SINGLE ? &s.st_cart : &s.st_slot[pos];
+}
+
+/* The position the settings rows describe. */
+static unsigned cart_pos(void) {
+    return s.st_mpi ? s.cart_slot : CART_POS_SINGLE;
 }
 
 /* What a choice names, as the settings file and carts.h write it. */
-static const char *choice_name(int c, unsigned slot) {
+static const char *choice_name(int c) {
     switch (c) {
-    case MENU_CART_NONE:       return "";
+    case MENU_CART_NONE:
+    case MENU_CART_ROM_NONE:   return "";
     case MENU_CART_RSDOS:      return CARD_RSDOS;
-    case MENU_CART_MPI:        return CARTS_MPI;
     case MENU_CART_SMARTWATCH: return CARTS_SMARTWATCH;
     case MENU_CART_SSC:        return CARTS_SSC;
     case MENU_CART_ORCH90:     return CARTS_ORCH90;
     case MENU_CART_RS232:      return CARTS_RS232;
     }
-    if (c >= (int)s.n_carts) return g_boot.port.slot[slot].name;
+    if (c >= (int)s.n_carts) return g_boot.port.slot[c - (int)s.n_carts].name;
     return s_carts[c];
 }
 
-/* As the row shows it. */
-static const char *choice_label(int c, unsigned slot) {
+/* The kind of cartridge, as the CART and slot rows show it. */
+static const char *kind_label(int c) {
     switch (c) {
     case MENU_CART_NONE:       return "NONE";
     case MENU_CART_RSDOS:      return "DISK CONTROLLER";
-    case MENU_CART_MPI:        return "MULTI-PAK";
     case MENU_CART_SMARTWATCH: return "XT-RTC CLOCK";
     case MENU_CART_SSC:        return "SPEECH/SOUND";
     case MENU_CART_ORCH90:     return "ORCHESTRA-90";
     case MENU_CART_RS232:      return "RS-232 PAK";
     }
-    return base(choice_name(c, slot));
+    return "ROM CARTRIDGE";
+}
+
+/* A ROM cartridge's image, as its ROM row shows it. */
+static const char *rom_label(int c) {
+    if (c == MENU_CART_ROM_NONE) return s.card ? "NONE" : "NO CARD";
+    return base(choice_name(c));
 }
 
 /* The choice a running name is: among the card's, or n_carts + slot. */
@@ -481,7 +493,6 @@ static int choice_of(const char *name, unsigned slot) {
     case CART_SSC:        return MENU_CART_SSC;
     case CART_ORCH90:     return MENU_CART_ORCH90;
     case CART_RS232:      return MENU_CART_RS232;
-    case CART_MPI:        return MENU_CART_MPI;
     default:              break;
     }
     for (unsigned i = 0; i < s.n_carts; i++)
@@ -489,159 +500,143 @@ static int choice_of(const char *name, unsigned slot) {
     return (int)s.n_carts + (int)slot;
 }
 
-static bool machine_staged(void) {
-    for (int r = 0; r < M_APPLY; r++)
-        if (machine_changed(r)) return true;
-    return false;
-}
-
 /* A choice's ROM in bytes: Disk BASIC's 8 KB, an image's file as listed,
  * or the running one's; 0 for none. */
-static uint32_t choice_size(int c, unsigned slot) {
+static uint32_t choice_size(int c) {
     if (c == MENU_CART_RSDOS) return romset_images[ROM_COCO_DISK11].size;
     if (c == MENU_CART_SSC) return CARTS_SSC_BYTES;
     if (c == MENU_CART_ORCH90) return romset_images[ROM_ORCH90].size;
     if (c == MENU_CART_RS232) return romset_images[ROM_RS232].size;
     if (c < 0) return 0;
-    if (c >= (int)s.n_carts) return g_boot.port.slot[slot].len;
+    if (c >= (int)s.n_carts) return g_boot.port.slot[c - (int)s.n_carts].len;
     return s_cart_size[c];
 }
 
-/* What a choice is, in two lines of up to TEXT_COLS - 1. */
-static void choice_info(int c, unsigned slot, bool in_mpi, char a[TEXT_COLS], char b[TEXT_COLS]) {
-    a[0] = b[0] = 0;
-    uint32_t n = choice_size(c, slot), k = (n + 1023u) / 1024u;
-    switch (c) {
-    case MENU_CART_NONE:
-        snprintf(a, TEXT_COLS, "%s", in_mpi ? "EMPTY" : "NO CARTRIDGE");
-        return;
-    case MENU_CART_RSDOS:
-        snprintf(a, TEXT_COLS, "DISK BASIC 1.1, 8K ROM");
-        snprintf(b, TEXT_COLS, "NEEDS 16K OR MORE AND EXTENDED");
-        return;
-    case MENU_CART_SSC:
-        snprintf(a, TEXT_COLS, "SPEECH/SOUND CARTRIDGE, 6K");
-        snprintf(b, TEXT_COLS, "NEEDS PIC-7040-510 AND THE AL2");
-        return;
-    case MENU_CART_ORCH90:
-        snprintf(a, TEXT_COLS, "ORCHESTRA-90 CC, 8K ROM");
-        snprintf(b, TEXT_COLS, "NEEDS ORCH90.ROM IN /COCO/ROMS");
-        return;
-    case MENU_CART_RS232:
-        snprintf(a, TEXT_COLS, "DELUXE RS-232 PAK, 4K ROM");
-        snprintf(b, TEXT_COLS, "SERIAL ON THE USB-C PORT");
-        return;
-    case MENU_CART_SMARTWATCH:
-        snprintf(a, TEXT_COLS, "A CLOCK, NO ROM");
-        snprintf(b, TEXT_COLS, "OS-9'S CLOCK_BB LOOKS IN SLOT 4");
-        return;
-    case MENU_CART_MPI:
-        snprintf(a, TEXT_COLS, "MULTI-PAK: FOUR SLOTS");
-        snprintf(b, TEXT_COLS, "%uK AVAILABLE FOR ROMS", (unsigned)(COCO_CART_POOL / 1024u));
-        return;
-    }
-    snprintf(a, TEXT_COLS, "%.30s", base(choice_name(c, slot)));
-    if (n > COCO_CART_SIZE) snprintf(b, TEXT_COLS, "OVER 16K: WILL NOT LOAD");
-    else if (cart_room(n) > n && n >= COCO_PAGE_SIZE)
-        snprintf(b, TEXT_COLS, "%uK ROM, TAKES %uK", (unsigned)k, (unsigned)(cart_room(n) / 1024u));
-    else snprintf(b, TEXT_COLS, "%uK ROM, STARTS ITSELF", (unsigned)k);
+/* The settings rows a choice has, into out; how many. */
+static int cart_subs(int c, int out[2]) {
+    if (is_rom(c)) { out[0] = S_ROM; return 1; }
+    if (c == MENU_CART_RSDOS) { out[0] = S_RSDOS_ROM; out[1] = S_SNDS; return 2; }
+    if (c == MENU_CART_ORCH90) { out[0] = S_STEREO; out[1] = S_FILTER; return 2; }
+    return 0;
 }
 
-/* The Machine page's lines below its rows, from `row`: the choice on the
- * selected row, or the cartridge's, or with a Multi-Pak the switch's
- * slot's; and with a Multi-Pak, the room its ROMs take of the pool. */
-static void machine_info(int row) {
-    char a[TEXT_COLS], b[TEXT_COLS], line[TEXT_COLS + 1];
-    bool mpi = mpi_staged();
-    /* A cartridge only for the rows about one: on BASIC, RAM and Apply,
-     * the machine alone. */
-    bool about_cart = s.machine_sel == M_CART || s.machine_sel == M_SWITCH ||
-                      (s.machine_sel >= M_SLOT1 && s.machine_sel <= M_SLOT4);
-    if (!about_cart) {
-        snprintf(line, sizeof line, " = %.28s", machine_name(s.st_ext, k_rams[s.st_ram]));
-        textpage_line(s_scr, row, line, false);
-        if (!s.card && !mpi) textpage_line(s_scr, row + 5, " NO CARD: NO CARTRIDGES", false);
-        return;
-    }
-    int c = s.st_cart;
-    unsigned k = 0;
-    if (s.machine_sel >= M_SLOT1 && s.machine_sel <= M_SLOT4) k = (unsigned)(s.machine_sel - M_SLOT1);
-    else if (mpi && s.machine_sel != M_CART) k = s.st_switch;
-    if (mpi && s.machine_sel != M_CART) c = s.st_slot[k];
-    choice_info(c, k, mpi && s.machine_sel != M_CART, a, b);
-    if (mpi && s.machine_sel != M_CART) snprintf(line, sizeof line, " %u: %.28s", k + 1u, a);
-    else snprintf(line, sizeof line, " %.30s", a);
-    if (!mpi) {
-        /* Room for the machine, the choice, and a word on the card. */
-        char m[TEXT_COLS + 1];
-        snprintf(m, sizeof m, " = %.28s", machine_name(s.st_ext, k_rams[s.st_ram]));
-        textpage_line(s_scr, row, m, false);
-        textpage_line(s_scr, row + 2, line, false);
-        if (b[0]) {
-            snprintf(line, sizeof line, " %.30s", b);
-            textpage_line(s_scr, row + 3, line, false);
-        }
-        if (!s.card) textpage_line(s_scr, row + 5, " NO CARD: NO CARTRIDGES", false);
-        return;
-    }
-    textpage_line(s_scr, row, line, false);
-    uint32_t used = 0;
-    for (unsigned j = 0; j < COCO_MPI_SLOTS; j++) {
-        int c = s.st_slot[j];
-        /* The Speech/Sound Cartridge's ROMs take their bytes, not a window. */
-        used += c == MENU_CART_SSC ? CARTS_SSC_BYTES : cart_room(choice_size(c, j));
-    }
-    if (s.machine_sel == M_CART) {
-        snprintf(line, sizeof line, " %.30s", b);
+/* The page's rows as shown, in order, and each one's row on the screen;
+ * how many. */
+static int cart_rows(int id[C_COUNT], int row[C_COUNT]) {
+    int n = 0, at, sub[2], subs = cart_subs(*cart_at(cart_pos()), sub);
+    id[n] = C_CONNECT, row[n++] = ROW_TOP;
+    if (s.st_mpi) {
+        id[n] = C_SWITCH, row[n++] = ROW_TOP + 1;
+        for (int k = 0; k < (int)COCO_MPI_SLOTS; k++) id[n] = C_SLOT1 + k, row[n++] = ROW_TOP + 3 + k;
+        at = CART_SUB_ROW_MPI;
     } else {
-        unsigned u = (unsigned)(used / 1024u), all = (unsigned)(COCO_CART_POOL / 1024u);
-        snprintf(line, sizeof line, used > COCO_CART_POOL ? " ROMS %uK OF %uK: TOO MANY" : " ROMS %uK OF %uK",
-                 u, all);
+        id[n] = C_CART, row[n++] = ROW_TOP + 1;
+        at = ROW_TOP + 2;
     }
-    textpage_line(s_scr, row + 1, line, false);
+    for (int i = 0; i < subs; i++) id[n] = C_SUB1 + i, row[n++] = at + i;
+    id[n] = C_APPLY, row[n++] = TAPE_BUTTONS;
+    return n;
 }
 
-static void draw_machine(void) {
-    char line[TEXT_COLS + 1];
-    int row = ROW_TOP;
-    for (int i = 0; i < M_COUNT; i++) {
-        if (!machine_row_shown(i)) continue;
-        char mark = machine_changed(i) ? '*' : ' ';
-        switch (i) {
-        case M_BASIC:
-            snprintf(line, sizeof line, "%cBASIC   < %s >", mark,
-                     s.st_ext ? "EXTENDED" : k_rams[s.st_ram] <= 4u ? "COLOR 1.1" : "COLOR");
-            break;
-        case M_RAM:
-            snprintf(line, sizeof line, "%cRAM     < %uK >", mark, k_rams[s.st_ram]);
-            break;
-        case M_CART:
-            snprintf(line, sizeof line, "%cCART    < %.16s >", mark, choice_label(s.st_cart, 0));
-            break;
-        case M_SLOT1: case M_SLOT2: case M_SLOT3: case M_SLOT4: {
-            unsigned k = (unsigned)(i - M_SLOT1);
-            snprintf(line, sizeof line, "%c SLOT %u < %.16s >", mark, k + 1u,
-                     choice_label(s.st_slot[k], k));
-            break;
-        }
-        case M_SWITCH:
-            snprintf(line, sizeof line, "%c SWITCH < %u >", mark, s.st_switch + 1u);
-            break;
-        case M_APPLY:
-            snprintf(line, sizeof line, " (APPLY AND RESTART)");
-            break;
-        }
-        textpage_line(s_scr, row++, line, i == s.machine_sel);
-    }
-    machine_info(row + 1);
+static bool is_sub(int id) {
+    return id == C_SUB1 || id == C_SUB2;
 }
 
-static void about_rom(int row, rom_id_t id) {
+/* The row the settings rows belong to: CART, or the slot last chosen. */
+static int cart_parent(void) {
+    return s.st_mpi ? C_SLOT1 + (int)s.cart_slot : C_CART;
+}
+
+/* The selected row has settings rows, which Enter goes into. */
+static bool cart_has_subs(void) {
+    int sub[2];
+    return s.cart_sel == cart_parent() && cart_subs(*cart_at(cart_pos()), sub) > 0;
+}
+
+static bool cart_changed(int id) {
+    switch (id) {
+    case C_CONNECT: return s.st_mpi != s.run_mpi;
+    case C_CART:    return s.st_cart != s.run_cart;
+    case C_SWITCH:  return !s.run_mpi || s.st_switch != s.run_switch;
+    case C_SLOT1: case C_SLOT2: case C_SLOT3: case C_SLOT4:
+        return !s.run_mpi || s.st_slot[id - C_SLOT1] != s.run_slot[id - C_SLOT1];
+    }
+    return false;
+}
+
+static bool cart_staged(void) {
+    if (s.st_mpi != s.run_mpi) return true;
+    if (!s.st_mpi) return s.st_cart != s.run_cart;
+    if (s.st_switch != s.run_switch) return true;
+    for (unsigned k = 0; k < COCO_MPI_SLOTS; k++)
+        if (s.st_slot[k] != s.run_slot[k]) return true;
+    return false;
+}
+
+static void draw_cart(void) {
+    int id[C_COUNT], row[C_COUNT], n = cart_rows(id, row), sub[2];
+    unsigned pos = cart_pos();
+    int c = *cart_at(pos), parent = cart_parent();
+    (void)cart_subs(c, sub);
     char line[TEXT_COLS + 1];
-    const char *word = !s.about_job ? "" : s_job.found[id] ? "FOUND" : "--";
-    bool running = (id == ROM_COCO_EXTBAS11 && g_machine.extended) || id == g_machine.basic;
-    snprintf(line, sizeof line, "%c%-13s %s", running ? '*' : ' ', romset_images[id].file, word);
-    textpage_line(s_scr, row, line, false);
+    if (s.st_mpi) textpage_line(s_scr, ROW_TOP + 2, " SLOTS", false);
+    for (int i = 0; i < n; i++) {
+        char mark = cart_changed(id[i]) ? '*' : ' ';
+        switch (id[i]) {
+        case C_CONNECT:
+            snprintf(line, sizeof line, "%cCONNECT < %s >", mark, s.st_mpi ? "MULTI-PAK" : "SINGLE");
+            break;
+        case C_CART:
+            snprintf(line, sizeof line, "%cCART    < %s >", mark, kind_label(s.st_cart));
+            break;
+        case C_SWITCH:
+            snprintf(line, sizeof line, "%cSWITCH  < %u >", mark, s.st_switch + 1u);
+            break;
+        case C_SLOT1: case C_SLOT2: case C_SLOT3: case C_SLOT4: {
+            int k = id[i] - C_SLOT1;
+            snprintf(line, sizeof line, "%c  %d     < %s >", mark, k + 1, kind_label(s.st_slot[k]));
+            break;
+        }
+        case C_SUB1: case C_SUB2:
+            switch (sub[id[i] - C_SUB1]) {
+            case S_ROM:
+                snprintf(line, sizeof line, "%c  ROM     < %.16s >",
+                         cart_changed(parent) ? '*' : ' ', rom_label(c));
+                break;
+            case S_RSDOS_ROM:
+                snprintf(line, sizeof line, "   ROM     < RS-DOS >");
+                break;
+            case S_SNDS:
+                /* The drives' steps and motor (drivesnd.h). */
+                snprintf(line, sizeof line, "   SNDS    < %s >", on_off(g_ui.disk_sounds));
+                break;
+            case S_STEREO:
+                /* Its two DACs, each to its own ear or both to both (§12.10). */
+                snprintf(line, sizeof line, "   STEREO  < %s >", on_off(g_ui.stereo));
+                break;
+            case S_FILTER:
+                /* Through its jacks' network or raw (§12.10). */
+                snprintf(line, sizeof line, "   FILTER  < %s >", on_off(g_ui.orch90_filter));
+                break;
+            }
+            break;
+        case C_APPLY:
+            continue;
+        }
+        textpage_line(s_scr, row[i], line, id[i] == s.cart_sel);
+        /* While Enter has the settings rows, their row's name is inverse:
+         * the slot, or CART, they belong to (the owner, 2026-11-29). */
+        if (s.cart_in && id[i] == parent) {
+            if (id[i] == C_CART) {
+                textpage_put(s_scr, row[i], 1, "CART", true);
+            } else {
+                char k[4] = { ' ', (char)('1' + (id[i] - C_SLOT1)), ' ', 0 };
+                textpage_put(s_scr, row[i], 2, k, true);
+            }
+        }
+    }
+    static const char *const button[] = { "[APPLY AND RESTART]" };
+    draw_buttons(button, 0, 1, s.cart_sel == C_APPLY ? 0 : -1);
 }
 
 static void draw_about(void) {
@@ -657,36 +652,32 @@ static void draw_about(void) {
     snprintf(line, sizeof line, " %s %u MHZ SB %s %dC", b->chip ? b->chip : "?",
              (unsigned)((b->clk_sys_hz / 1000000u) % 1000u), sb, t);
     textpage_line(s_scr, 4, line, false);
-    snprintf(line, sizeof line, " %.30s", machine_name(g_machine.extended, g_machine.ram_k));
-    textpage_line(s_scr, 5, line, false);
-    textpage_line(s_scr, 7, s.about_job ? " " COCO_ROM_DIR "/:" : " NO CARD: ROMS NOT READ", false);
-    /* Five rows: BASIC's four ROMs, then the cartridges' (§12.9, §12.10). */
-    _Static_assert(9 + ROM_COCO_BAS11 < ROW_STATUS - 1, "the About page's ROM rows fit");
-    for (int id = 0; id <= ROM_COCO_BAS11; id++) about_rom(8 + id, (rom_id_t)id);
-    const char *ssc = !s.about_job                                                 ? ""
-                      : s_job.found[ROM_SSC_PIC7040] && s_job.found[ROM_SSC_AL2] ? "OK"
-                                                                                  : "--";
-    snprintf(line, sizeof line, " SSC %-2s  ORCH90 %-2s  RS232 %s", ssc,
-             !s.about_job ? "" : s_job.found[ROM_ORCH90] ? "OK" : "--",
-             !s.about_job ? "" : s_job.found[ROM_RS232] ? "OK" : "--");
-    textpage_line(s_scr, 9 + ROM_COCO_BAS11, line, false);
-    const char *err = settingsio_error();
-    snprintf(line, sizeof line, " SETTINGS %.22s",
-             err[0] ? err : settingsio_state_str(settingsio_state()));
-    textpage_line(s_scr, ROW_STATUS - 1, line, false);
+    textpage_line(s_scr, 6, s.about_job ? " " COCO_ROM_DIR ":" : " NO CARD: ROMS NOT READ", false);
+    /* The ROMs a 64K Extended machine and its cartridges read (§12.9,
+     * §12.10); Color BASIC 1.1, a 4K machine's, is not among them. */
+    static const rom_id_t rom[] = {
+        ROM_COCO_BAS13, ROM_COCO_EXTBAS11, ROM_COCO_DISK11, ROM_SSC_PIC7040,
+        ROM_SSC_AL2,    ROM_ORCH90,        ROM_RS232,
+    };
+    _Static_assert(7 + sizeof rom / sizeof rom[0] <= ROW_STATUS, "the About page's ROM rows fit");
+    for (unsigned i = 0; i < sizeof rom / sizeof rom[0]; i++) {
+        snprintf(line, sizeof line, "   %-20s %7s", romset_images[rom[i]].file,
+                 !s.about_job ? "" : s_job.found[rom[i]] ? "FOUND" : "MISSING");
+        textpage_line(s_scr, 7 + (int)i, line, false);
+    }
 }
 
 static void draw_help(void) {
     /* Twelve rows between the title and the status row. */
     static const char *const keys[][2] = {
         { "F1/2/3", "TAPES DISKS SNAPSHOTS" },
-        { "F4/5/10", "SETUP MACHINE ABOUT" },
+        { "F4/5/10", "SETUP CARTRIDGE ABOUT" },
         { "ALT+M",  "MENU" },
         { "ALT+H",  "THESE KEYS" },
         { "ALT+P",  "PAUSE" },
-        { "ALT+K",  "RESET BUTTON" },
-        { "ALT+O",  "POWER OFF AND ON" },
-        { "F4 KEYS", "JOYSTICK: ARROWS, ]" },
+        { "ALT+K",  "SOFT RESET" },
+        { "ALT+O",  "HARD RESET" },
+        { "F4",     "ARROWS AS A JOYSTICK, ]" },
         { "ESC",    "BREAK" },
         { "CTRL",   "CLEAR, OS-9'S CONTROL" },
         { "TAB",    "CLEAR" },
@@ -720,18 +711,19 @@ static bool read_battery(void) {
 
 static void draw(void) {
     static const char *const title[] = {
-        [P_MAIN] = " PICO-COCO",          [P_TAPES] = " PICO-COCO: TAPES",
-        [P_DISKS] = " PICO-COCO: DISKS",
-        [P_SNAPS] = " PICO-COCO: SNAPSHOTS",
-        [P_SETUP] = " PICO-COCO: SETUP",  [P_MACHINE] = " PICO-COCO: MACHINE",
-        [P_ABOUT] = " PICO-COCO: ABOUT",  [P_HELP] = " PICO-COCO: KEYS",
+        [P_MAIN] = " PICO COCO",                [P_TAPES] = " PICO COCO: TAPES",
+        [P_DISKS] = " PICO COCO: DISKS",        [P_SNAPS] = " PICO COCO: SNAPSHOTS",
+        [P_SETUP] = " PICO COCO: SETUP",        [P_CART] = " PICO COCO: CARTRIDGE",
+        [P_STATUS] = " PICO COCO: STATUS",      [P_ABOUT] = " PICO COCO: ABOUT",
+        [P_HELP] = " PICO COCO: KEYS",
     };
     static const char *const keys[] = {
-        [P_MAIN] = " ARROWS ENTER  ESC RESUMES",  [P_TAPES] = " ENTER INSERTS  TAB  ESC BACK",
+        [P_MAIN] = " ARROWS ENTER  ESC BACK",   [P_TAPES] = " ENTER INSERTS  TAB  ESC BACK",
         [P_DISKS] = " < > DRIVE  ENTER  TAB  ESC BACK",
-        [P_SNAPS] = " ENTER LOADS  ESC BACK",
-        [P_SETUP] = " < > CHANGES  ESC BACK",     [P_MACHINE] = " < > STAGES  ENTER  ESC BACK",
-        [P_ABOUT] = " ESC BACK",                  [P_HELP] = " ESC RESUMES",
+        [P_SNAPS] = " ENTER LOADS  TAB  ESC BACK",
+        [P_SETUP] = " < > CHANGES  ESC BACK",   [P_CART] = " < > CHANGES  TAB  ESC BACK",
+        [P_STATUS] = " < > CHANGES  ESC BACK",  [P_ABOUT] = " ESC BACK",
+        [P_HELP] = " ESC BACK",
     };
     textpage_clear(s_scr);
     textpage_line(s_scr, 0, title[s.page], true);
@@ -741,7 +733,8 @@ static void draw(void) {
     case P_DISKS:   draw_disks(); break;
     case P_SNAPS:   draw_snaps(); break;
     case P_SETUP:   draw_setup(); break;
-    case P_MACHINE: draw_machine(); break;
+    case P_CART:    draw_cart(); break;
+    case P_STATUS:  draw_status_page(); break;
     case P_ABOUT:   draw_about(); break;
     case P_HELP:    draw_help(); break;
     default:        draw_main(); break;
@@ -757,7 +750,10 @@ static void draw(void) {
         textpage_line(s_scr, ROW_STATUS, s.status, false);
         const char *k = keys[s.page];
         if (s.page == P_TAPES && s.tape_focus != T_LIST) k = " ENTER  TAB  ESC BACK";
-        if (s.page == P_SNAPS && s.snap_focus != N_LIST) k = " ENTER  ESC BACK";
+        if (s.page == P_SNAPS && s.snap_focus != N_LIST) k = " ENTER  TAB  ESC BACK";
+        if (s.page == P_CART && s.cart_sel == C_APPLY) k = " ENTER APPLIES  TAB  ESC BACK";
+        if (s.page == P_CART && s.cart_in) k = " < > CHANGES  ESC BACK";
+        else if (s.page == P_CART && cart_has_subs()) k = " < >  ENTER SETTINGS  ESC BACK";
         textpage_line(s_scr, ROW_KEYS, k, true);
     }
     display_present(s_scr, NULL);
@@ -849,22 +845,28 @@ static void open_snaps(void) {
               SNAPIO_SLOTS, used ? ":" : "", which);
 }
 
-static void open_machine(void) {
-    s.page = P_MACHINE;
-    s.machine_sel = M_BASIC;
-    s.st_ext = g_machine.extended;
-    s.st_ram = ram_index(g_machine.ram_k);
+static void open_cart(void) {
+    s.page = P_CART;
+    s.cart_sel = C_CONNECT;
+    s.cart_in = false;
     s.n_carts = s.card ? card_cart_list(s_carts, s_cart_size, COCO_CART_LIST_MAX) : 0;
     /* The running port among the card's; an image the card no longer
      * lists is offered as itself, after them (choice_of). */
     const port_media_t *pm = &g_boot.port;
-    s.run_cart = pm->mpi ? MENU_CART_MPI : choice_of(pm->slot[0].name, 0);
+    s.run_mpi = pm->mpi;
+    s.run_cart = pm->mpi ? MENU_CART_NONE : choice_of(pm->slot[0].name, 0);
     for (unsigned k = 0; k < COCO_MPI_SLOTS; k++)
         s.run_slot[k] = pm->mpi ? choice_of(pm->slot[k].name, k) : MENU_CART_NONE;
     s.run_switch = pm->mpi ? pm->mpi_switch : COCO_MPI_SLOTS - 1u;
+    s.st_mpi = s.run_mpi;
     s.st_cart = s.run_cart;
     memcpy(s.st_slot, s.run_slot, sizeof s.st_slot);
     s.st_switch = s.run_switch;
+    s.cart_slot = s.st_switch;
+    for (unsigned k = 0; k <= COCO_MPI_SLOTS; k++) {
+        int c = *cart_at(k);
+        s.rom_pick[k] = c >= 0 ? c : MENU_CART_NONE;
+    }
     for (unsigned i = 0; i < s.n_carts; i++)
         log_core1("  carts        : %2u %s\n", i + 1u, s_carts[i]);
 }
@@ -919,27 +921,33 @@ static void save_settings(void) {
     say(err ? " NOT SAVED: %.20s" : " SETTINGS SAVED", err);
 }
 
-/* Apply and restart (§14): a power-on of the staged machine, or the
- * running one left as it is, and the status row says why. */
-static void apply_machine(void) {
+/* Apply and restart (§14): a power-on of the running machine with the
+ * port as staged, or the running one left as it is, and the status row
+ * says why. */
+static void apply_cart(void) {
     /* Refused while a recording is not on the card yet (EL §10): the
      * power-on would drop it. */
     if (tapeio_unsaved(s.m)) { say(" A RECORDING IS NOT SAVED", ""); return; }
-    bool ext = s.st_ext;
-    const char *why;
-    rom_id_t basic = roms_basic_for(&g_boot.job, k_rams[s.st_ram], &ext, &why);
-    if (basic == ROM_UNKNOWN || ext != s.st_ext) { say(" %.30s", why ? why : "NO BASIC"); return; }
-    machine_t mc = { .ram_k = k_rams[s.st_ram], .basic = basic, .extended = ext };
+    machine_t mc = { .ram_k = g_machine.ram_k, .basic = g_machine.basic,
+                     .extended = g_machine.extended };
     /* The port as staged (carts.h). */
     static port_media_t want;
-    if (mpi_staged()) {
+    if (s.st_mpi) {
         memset(&want, 0, sizeof want);
         want.mpi = true;
         want.mpi_switch = (uint8_t)s.st_switch;
-        for (unsigned k = 0; k < COCO_MPI_SLOTS; k++)
-            snprintf(want.slot[k].name, sizeof want.slot[k].name, "%s", choice_name(s.st_slot[k], k));
+        for (unsigned k = 0; k < COCO_MPI_SLOTS; k++) {
+            if (s.st_slot[k] == MENU_CART_ROM_NONE) {
+                char line[TEXT_COLS + 1];
+                snprintf(line, sizeof line, " SLOT %u: NO ROM CHOSEN", k + 1u);
+                say("%s", line);
+                return;
+            }
+            snprintf(want.slot[k].name, sizeof want.slot[k].name, "%s", choice_name(s.st_slot[k]));
+        }
     } else {
-        carts_single(&want, choice_name(s.st_cart, 0));
+        if (s.st_cart == MENU_CART_ROM_NONE) { say(" NO ROM CHOSEN", ""); return; }
+        carts_single(&want, choice_name(s.st_cart));
     }
     if (carts_has(&want, CART_RSDOS)) {
         const char *no = roms_rsdos_why(mc.ram_k, mc.extended);
@@ -964,12 +972,33 @@ static void apply_machine(void) {
         for (unsigned k = 0; k < COCO_MPI_SLOTS; k++)   /* a layout may name one (§11.3) */
             if (carts_kind(want.slot[k].name) == CART_ROM) keymapio_file_loaded(want.slot[k].name);
     }
-    log_core1("  machine      : restarting as %s%s%s\n", machine_name(mc.extended, mc.ram_k),
+    log_core1("  cartridge    : restarting as %s%s%s\n", machine_name(mc.extended, mc.ram_k),
               g_boot.port.mpi ? ", Multi-Pak at " : carts_label(&g_boot.port)[0] ? ", " : "",
               carts_label(&g_boot.port));
     g_ui.restart_cfg = mc;
     g_ui.restart = true;
     s.done = true;
+}
+
+/* The PicoCalc off, by the southbridge, a few seconds after the write
+ * (hardware-notes.md §6): the card unmounted first. For a board the
+ * shell's loader did not start, which has no shell to go back to. */
+static void power_off(void) {
+    if (tapeio_unsaved(s.m)) { say(" A RECORDING IS NOT SAVED", ""); return; }
+    uint8_t r[2];
+    if (sb_read(SB_REG_OFF, r) != SB_OK || !r[1]) {
+        say(" THIS FIRMWARE CANNOT POWER OFF", "");
+        return;
+    }
+    log_core1("  menu         : power off in %u s\n", POWER_OFF_S);
+    if (s.card) storage_unmount();
+    s.card = false;
+    if (sb_write(SB_REG_OFF, (uint8_t)POWER_OFF_S, NULL) != SB_OK) {
+        s.card = sd_present() && storage_mount() == 0;
+        say(" NOT POWERED OFF", "");
+        return;
+    }
+    say(" POWERING OFF...", "");
 }
 
 static void exit_to_shell(void) {
@@ -989,22 +1018,23 @@ static void exit_to_shell(void) {
 static void open_item(void) {
     s.status[0] = 0;
     switch (s.item) {
-    case I_TAPES:   open_tapes(); break;
-    case I_DISKS:   open_disks(); break;
-    case I_SNAPS:   open_snaps(); break;
-    case I_SETUP:   s.page = P_SETUP; s.setup_sel = D_STATUS; break;
-    case I_MACHINE: open_machine(); break;
-    case I_RESET:   g_ui.reset = true; s.done = true; break;
-    case I_POWER:
+    case I_TAPES:  open_tapes(); break;
+    case I_DISKS:  open_disks(); break;
+    case I_SNAPS:  open_snaps(); break;
+    case I_SETUP:  s.page = P_SETUP; s.setup_sel = D_CPU; break;
+    case I_CART:   open_cart(); break;
+    case I_STATUS: s.page = P_STATUS; s.status_sel = U_PERF; break;
+    case I_SOFT:   g_ui.reset = true; s.done = true; break;
+    case I_HARD:
         /* Off and on (§13.3): RAM cleared, BASIC started cold, the
          * media left in. Refused as Apply is, for a recording. */
         if (tapeio_unsaved(s.m)) { say(" A RECORDING IS NOT SAVED", ""); break; }
         g_ui.power = true;
         s.done = true;
         break;
-    case I_SAVE:    save_settings(); break;
-    case I_SHELL:   exit_to_shell(); break;
-    case I_ABOUT:   open_about(); break;
+    case I_SAVE:   save_settings(); break;
+    case I_SHELL:  if (shell_item()) exit_to_shell(); else power_off(); break;
+    case I_ABOUT:  open_about(); break;
     }
 }
 
@@ -1355,24 +1385,8 @@ static void key_setup(uint8_t c) {
     }
     s.status[0] = 0;
     switch (s.setup_sel) {
-    case D_STATUS: g_ui.status = !g_ui.status; break;
-    case D_PERF:   g_ui.perf_line = !g_ui.perf_line; break;
-    case D_BACKLIGHT:
-        if (dir) set_backlight(dir);
-        break;
-    case D_VOLUME:
-        if (dir) {
-            int v = (int)g_ui.volume + dir;
-            g_ui.volume = (unsigned)(v < 0 ? 0 : v > 8 ? 8 : v);
-        }
-        break;
-    case D_KEYS:
-        step_layout(dir);
-        break;
-    case D_FAST:
-        g_ui.fast_tape = !g_ui.fast_tape;
-        say(g_ui.fast_tape ? "" : " THE TAPE PLAYS AT ITS OWN PACE", "");
-        break;
+    case D_CPU:
+        break;   /* the 6809 alone (M15, the 6309, deferred) */
     case D_VDG:
         g_ui.vdg_t1 = !g_ui.vdg_t1;
         display_set_t1(g_ui.vdg_t1);
@@ -1388,7 +1402,7 @@ static void key_setup(uint8_t c) {
          * phase drawn until the next reset. */
         g_ui.artefact_phase = (uint8_t)((g_ui.artefact_phase + 3u + (dir < 0 ? -1 : 1)) % 3u);
         if (g_ui.artefact_phase == SETTINGS_PHASE_RANDOM) {
-            say(" A NEW PHASE AT EACH RESET", "");
+            say(" RANDOM AT EACH RESET, NOW %s", g_ui.artefact_red ? "RED" : "BLUE");
         } else {
             g_ui.artefact_red = g_ui.artefact_phase == SETTINGS_PHASE_RED;
             display_set_artefacts(g_ui.artefacts, g_ui.artefact_red);
@@ -1401,53 +1415,75 @@ static void key_setup(uint8_t c) {
         display_set_dark_bg(g_ui.dark_bg);
         log_core1("  setup        : background %s\n", g_ui.dark_bg ? "dark" : "black");
         break;
-    case D_DISK_SOUNDS:
-        g_ui.disk_sounds = !g_ui.disk_sounds;
-        log_core1("  setup        : disk sounds %s\n", g_ui.disk_sounds ? "on" : "off");
+    case D_ARROWS:
+        step_layout(dir);
         break;
-    case D_STEREO: {
-        /* Stereo filtered, stereo raw, mono filtered, mono raw: right and
-         * Enter step on through them, left back. */
-        int at = (g_ui.stereo ? 0 : 2) + (g_ui.orch90_filter ? 0 : 1);
-        at = (at + (dir < 0 ? 3 : 1)) % 4;
-        g_ui.stereo = at < 2;
-        g_ui.orch90_filter = (at & 1) == 0;
-        say(" ORCH-90: %s", g_ui.stereo ? (g_ui.orch90_filter ? "STEREO, FILTERED" : "STEREO, RAW")
-                                        : (g_ui.orch90_filter ? "MONO, FILTERED" : "MONO, RAW"));
-        log_core1("  setup        : stereo %s, orch90 filter %s\n", g_ui.stereo ? "on" : "off",
-                  g_ui.orch90_filter ? "on" : "off");
+    case D_BACKLIGHT:
+        if (dir) set_backlight(dir);
         break;
-    }
+    case D_VOLUME:
+        if (dir) {
+            int v = (int)g_ui.volume + dir;
+            g_ui.volume = (unsigned)(v < 0 ? 0 : v > 8 ? 8 : v);
+        }
+        break;
+    case D_FAST:
+        g_ui.fast_tape = !g_ui.fast_tape;
+        say(g_ui.fast_tape ? "" : " THE TAPE PLAYS AT ITS OWN PACE", "");
+        break;
     }
 }
 
-/* The next choice for the cartridge row (slot < 0) or slot `slot`'s:
- * none, RS-DOS, the Speech/Sound Cartridge, the Orchestra-90, the RS-232
- * pak, a Multi-Pak or the SmartWatch, the card's images, and the running
- * image if the card no longer lists it. */
-static int next_choice(int now, int slot, int dir) {
-    static int list[7 + COCO_CART_LIST_MAX];
-    unsigned n = 0, k = slot < 0 ? 0u : (unsigned)slot;
-    list[n++] = MENU_CART_NONE;
-    list[n++] = MENU_CART_RSDOS;
-    list[n++] = MENU_CART_SSC;
-    list[n++] = MENU_CART_ORCH90;
-    list[n++] = MENU_CART_RS232;
-    list[n++] = slot < 0 ? MENU_CART_MPI : MENU_CART_SMARTWATCH;
+static void key_status(uint8_t c) {
+    switch (c) {
+    case PICOCALC_KEY_UP:
+    case PICOCALC_KEY_DOWN:  s.status_sel = (s.status_sel + 1) % U_COUNT; return;
+    case PICOCALC_KEY_LEFT:
+    case PICOCALC_KEY_RIGHT:
+    case PICOCALC_KEY_ENTER: break;
+    case PICOCALC_KEY_ESC:   s.page = P_MAIN; return;
+    default: return;
+    }
+    if (s.status_sel == U_PERF) g_ui.perf_line = !g_ui.perf_line;
+    else g_ui.status = !g_ui.status;
+}
+
+/* The next kind of cartridge at a position: none, the disk controller,
+ * the Speech/Sound Cartridge, the Orchestra-90, the RS-232 pak, in a
+ * slot the SmartWatch, then a ROM cartridge, with the image it last had
+ * here, or the card's first. */
+static int next_kind(int now, unsigned pos, int dir) {
+    int kinds[7], n = 0, at = 0;
+    kinds[n++] = MENU_CART_NONE;
+    kinds[n++] = MENU_CART_RSDOS;
+    kinds[n++] = MENU_CART_SSC;
+    kinds[n++] = MENU_CART_ORCH90;
+    kinds[n++] = MENU_CART_RS232;
+    if (pos != CART_POS_SINGLE) kinds[n++] = MENU_CART_SMARTWATCH;
+    kinds[n++] = MENU_CART_ROM_NONE;   /* stands for any ROM cartridge */
+    for (int i = 0; i < n; i++)
+        if (kinds[i] == (is_rom(now) ? MENU_CART_ROM_NONE : now)) at = i;
+    if (now >= 0) s.rom_pick[pos] = now;
+    int k = kinds[(at + n + (dir < 0 ? -1 : 1)) % n];
+    if (k != MENU_CART_ROM_NONE) return k;
+    if (s.rom_pick[pos] >= 0) return s.rom_pick[pos];
+    return s.n_carts ? 0 : MENU_CART_ROM_NONE;
+}
+
+/* The next image for a ROM cartridge at a position: the card's, and the
+ * running one here if the card no longer lists it. */
+static int next_rom(int now, unsigned pos, int dir) {
+    int list[COCO_CART_LIST_MAX + 1], n = 0, at = -1;
     for (unsigned i = 0; i < s.n_carts; i++) list[n++] = (int)i;
-    int run = slot < 0 ? s.run_cart : s.run_slot[k];
+    int run = pos == CART_POS_SINGLE ? s.run_cart : s.run_slot[pos];
     if (run >= (int)s.n_carts) list[n++] = run;
-    unsigned at = 0;
-    for (unsigned i = 0; i < n; i++)
+    if (!n) return MENU_CART_ROM_NONE;
+    for (int i = 0; i < n; i++)
         if (list[i] == now) at = i;
-    return list[(at + n + (unsigned)(dir < 0 ? -1 : 1)) % n];
-}
-
-/* The Machine page's next shown row, up or down. */
-static int next_row(int r, int dir) {
-    do r = (r + M_COUNT + dir) % M_COUNT;
-    while (!machine_row_shown(r));
-    return r;
+    if (at < 0) at = dir < 0 ? 0 : n - 1;
+    int c = list[(at + n + (dir < 0 ? -1 : 1)) % n];
+    s.rom_pick[pos] = c;
+    return c;
 }
 
 /* Where a slot's SmartWatch is chosen, a word on it (§12.7). */
@@ -1461,50 +1497,132 @@ static void smartwatch_note(unsigned k) {
                                                        : "NONE, FROM 2000");
 }
 
-static void key_machine(uint8_t c) {
-    int dir = c == PICOCALC_KEY_RIGHT ? 1 : -1;
+/* What the port as staged would say on the status row: a ROM too big,
+ * the Multi-Pak's ROMs over the pool, or that Apply restarts. */
+static void cart_note(void) {
+    int c = *cart_at(cart_pos());
+    if (c >= 0 && choice_size(c) > COCO_CART_SIZE) { say(" OVER 16K: WILL NOT LOAD", ""); return; }
+    if (s.st_mpi) {
+        uint32_t used = 0;
+        for (unsigned k = 0; k < COCO_MPI_SLOTS; k++) {
+            int ck = s.st_slot[k];
+            /* The Speech/Sound Cartridge's ROMs take their bytes, not a window. */
+            used += ck == MENU_CART_SSC ? CARTS_SSC_BYTES : cart_room(choice_size(ck));
+        }
+        if (used > COCO_CART_POOL) {
+            char line[TEXT_COLS + 1];
+            snprintf(line, sizeof line, " ROMS %uK OF %uK: TOO MANY", (unsigned)(used / 1024u),
+                     (unsigned)(COCO_CART_POOL / 1024u));
+            say("%s", line);
+            return;
+        }
+    }
+    say(cart_staged() ? " APPLY RESTARTS: PROGRAM LOST" : "", "");
+}
+
+/* Up or down the rows shown: the settings rows alone while Enter has
+ * gone into them, else every other row (the owner, 2026-11-29). A slot
+ * chosen is the one the settings rows are for. */
+static void cart_move(int dir) {
+    int id[C_COUNT], row[C_COUNT], all = cart_rows(id, row), n = 0, at = 0;
+    for (int i = 0; i < all; i++)
+        if (is_sub(id[i]) == s.cart_in) id[n++] = id[i];
+    for (int i = 0; i < n; i++)
+        if (id[i] == s.cart_sel) at = i;
+    s.cart_sel = id[(at + n + dir) % n];
+    if (s.cart_sel >= C_SLOT1 && s.cart_sel <= C_SLOT4) s.cart_slot = (unsigned)(s.cart_sel - C_SLOT1);
+}
+
+static void key_cart(uint8_t c) {
+    int dir = c == PICOCALC_KEY_LEFT ? -1 : 1;
     switch (c) {
-    case PICOCALC_KEY_UP:   s.machine_sel = next_row(s.machine_sel, -1); break;
-    case PICOCALC_KEY_DOWN: s.machine_sel = next_row(s.machine_sel, 1); break;
+    case PICOCALC_KEY_UP:   cart_move(-1); return;
+    case PICOCALC_KEY_DOWN: cart_move(1); return;
+    case PICOCALC_KEY_TAB:
+    case PICOCALC_KEY_HOME:
+        if (s.cart_in) return;
+        s.cart_sel = s.cart_sel == C_APPLY ? C_CONNECT : C_APPLY;
+        return;
+    case PICOCALC_KEY_ESC:
+        if (s.cart_in) {   /* out of the settings rows, to their row */
+            s.cart_in = false;
+            s.cart_sel = cart_parent();
+            return;
+        }
+        say(cart_staged() ? " NOT APPLIED" : "", "");
+        s.page = P_MAIN;
+        return;
+    case PICOCALC_KEY_ENTER:
+        if (s.cart_sel == C_APPLY) {
+            if (cart_staged()) apply_cart();
+            else say(" NOTHING TO APPLY", "");
+            return;
+        }
+        if (s.cart_sel == C_CART || (s.cart_sel >= C_SLOT1 && s.cart_sel <= C_SLOT4)) {
+            /* Into the cartridge's settings rows, if it has any. */
+            if (cart_has_subs()) {
+                s.cart_in = true;
+                s.cart_sel = C_SUB1;
+            }
+            return;
+        }
+        break;   /* on CONNECT, SWITCH or a setting, as Right */
     case PICOCALC_KEY_LEFT:
     case PICOCALC_KEY_RIGHT:
-        switch (s.machine_sel) {
-        case M_BASIC:
-            /* A 4 KB CoCo runs Color BASIC 1.1 alone (roms.h). */
-            if (k_rams[s.st_ram] <= 4u) { say(" EXTENDED NEEDS 16K", ""); return; }
-            s.st_ext = !s.st_ext;
-            break;
-        case M_RAM:
-            s.st_ram = (s.st_ram + 4u + (unsigned)dir) % 4u;
-            if (k_rams[s.st_ram] <= 4u) s.st_ext = false;
-            break;
-        case M_CART:
-            s.st_cart = next_choice(s.st_cart, -1, dir);
-            break;
-        case M_SLOT1: case M_SLOT2: case M_SLOT3: case M_SLOT4: {
-            unsigned k = (unsigned)(s.machine_sel - M_SLOT1);
-            s.st_slot[k] = next_choice(s.st_slot[k], (int)k, dir);
-            if (s.st_slot[k] == MENU_CART_SMARTWATCH) { smartwatch_note(k); return; }
-            break;
-        }
-        case M_SWITCH:
-            s.st_switch = (s.st_switch + COCO_MPI_SLOTS + (unsigned)dir) % COCO_MPI_SLOTS;
-            break;
-        case M_APPLY: return;
-        }
-        say(machine_staged() ? " APPLY RESTARTS: PROGRAM LOST" : "", "");
         break;
-    case PICOCALC_KEY_ENTER:
-        if (s.machine_sel == M_APPLY) {
-            if (machine_staged()) apply_machine();
-            else say(" NOTHING TO APPLY", "");
-        }
+    default:
+        return;
+    }
+    unsigned pos = cart_pos();
+    int sub[2];
+    (void)cart_subs(*cart_at(pos), sub);
+    switch (s.cart_sel) {
+    case C_CONNECT:
+        s.st_mpi = !s.st_mpi;
+        s.cart_slot = s.st_switch;
         break;
-    case PICOCALC_KEY_ESC:
-        say(machine_staged() ? " NOT APPLIED" : "", "");
-        s.page = P_MAIN;
+    case C_CART:
+        s.st_cart = next_kind(s.st_cart, CART_POS_SINGLE, dir);
+        break;
+    case C_SWITCH:
+        s.st_switch = (s.st_switch + COCO_MPI_SLOTS + (unsigned)dir) % COCO_MPI_SLOTS;
+        break;
+    case C_SLOT1: case C_SLOT2: case C_SLOT3: case C_SLOT4: {
+        unsigned k = (unsigned)(s.cart_sel - C_SLOT1);
+        s.st_slot[k] = next_kind(s.st_slot[k], k, dir);
+        if (s.st_slot[k] == MENU_CART_SMARTWATCH) { smartwatch_note(k); return; }
         break;
     }
+    case C_SUB1: case C_SUB2:
+        /* The settings beside the image take effect at once, as Setup's. */
+        switch (sub[s.cart_sel - C_SUB1]) {
+        case S_ROM:
+            *cart_at(pos) = next_rom(*cart_at(pos), pos, dir);
+            if (*cart_at(pos) == MENU_CART_ROM_NONE) {
+                say(s.card ? " NO CARTRIDGES IN " COCO_CART_DIR : " NO CARD", "");
+                return;
+            }
+            break;
+        case S_RSDOS_ROM:
+            return;
+        case S_SNDS:
+            g_ui.disk_sounds = !g_ui.disk_sounds;
+            log_core1("  cartridge    : disk sounds %s\n", on_off(g_ui.disk_sounds));
+            return;
+        case S_STEREO:
+            g_ui.stereo = !g_ui.stereo;
+            log_core1("  cartridge    : orchestra-90 stereo %s\n", on_off(g_ui.stereo));
+            return;
+        case S_FILTER:
+            g_ui.orch90_filter = !g_ui.orch90_filter;
+            log_core1("  cartridge    : orchestra-90 filter %s\n", on_off(g_ui.orch90_filter));
+            return;
+        }
+        break;
+    default:
+        return;
+    }
+    cart_note();
 }
 
 /* Presses only: releases and the MCU's held reports move nothing. Alt is
@@ -1522,7 +1640,8 @@ static void keys(void) {
         }
         switch (s.page) {
         case P_SETUP:   key_setup(c); break;
-        case P_MACHINE: key_machine(c); break;
+        case P_STATUS:  key_status(c); break;
+        case P_CART:    key_cart(c); break;
         case P_TAPES:   key_tapes(c); break;
         case P_DISKS:   key_disks(c); break;
         case P_SNAPS:   key_snaps(c); break;
@@ -1567,7 +1686,7 @@ void menu_run(coco_t *m, unsigned page, bool alt) {
     case KM_PAGE_DISC:     s.item = I_DISKS; open_item(); break;
     case KM_PAGE_SNAPSHOT: s.item = I_SNAPS; open_item(); break;
     case KM_PAGE_SETUP:    s.item = I_SETUP; open_item(); break;
-    case KM_PAGE_MACHINE:  s.item = I_MACHINE; open_item(); break;
+    case KM_PAGE_CART:     s.item = I_CART; open_item(); break;
     case KM_PAGE_ABOUT:    s.item = I_ABOUT; open_item(); break;
     case KM_PAGE_HELP:     s.page = P_HELP; break;
     default: break;

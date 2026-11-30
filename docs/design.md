@@ -2545,6 +2545,34 @@ the drives' steps and motor on and off (§10).
 layout in force are no longer shown under them; there had been room
 for only the first two.
 
+**2026-11-29**: the pages as `docs/menus.txt`, the owner's design. The
+title is PICO COCO. The main page's items are Tapes, Disks, Snapshots,
+Setup, Cartridge and Status, a blank row, then Soft reset (the reset
+button), Hard reset (off and on), Save settings, Exit to shell and
+About; without UF2 Loader, Exit to shell is Power off, which writes the
+southbridge's off register (HW §6) after the card is unmounted.
+**The menu offers 64K and Extended Color BASIC alone** (the owner,
+2026-11-29): the Machine page, with BASIC and RAM, is gone, and Apply
+keeps the running machine's; `basic` and `ram` in the settings file,
+and a snapshot of another machine, still choose one. Setup is CPU (the
+6809 alone, a row for M15), VDG, Artifacts (none, simple, full), Phase,
+Background; Arrows (the Keys row renamed: L analog, L digital, keys,
+R digital, R analog, then the card's layouts); Backlight, Volume; Fast
+tape, in groups a row apart. Status has Performance and Media, the perf
+and status lines. The Cartridge page (F5) stages CONNECT (single or
+Multi-Pak), then CART, or SWITCH and the four slots; a kind is none,
+the disk controller, Speech/Sound, Orchestra-90, the RS-232 pak, the
+SmartWatch (a slot's) or ROM cartridge, whose ROM row chooses the
+image. Under them are the settings of the cartridge, or of the slot
+last chosen: the disk controller's ROM (RS-DOS) and SNDS (Disk sounds,
+moved from Setup), the Orchestra-90's Stereo and Filter (from Setup's
+one row), which take effect at once. Enter on CART or a slot goes into
+its settings rows, which Up and Down then keep to, the row's name
+inverse while they do, and Esc comes back to the row (the owner,
+2026-11-29). [APPLY AND RESTART] is the Tapes
+page's row of buttons with one, Tab to it. About lists the seven ROMs
+a 64K Extended machine and its cartridges read, FOUND or MISSING.
+
 ---
 
 ## 15. Testing

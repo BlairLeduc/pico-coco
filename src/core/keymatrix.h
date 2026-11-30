@@ -59,7 +59,7 @@
 #define KM_PAGE_DISC     2u
 #define KM_PAGE_SNAPSHOT 3u
 #define KM_PAGE_SETUP    4u
-#define KM_PAGE_MACHINE  5u
+#define KM_PAGE_CART     5u
 #define KM_PAGE_HELP     6u
 #define KM_PAGE_ABOUT    7u
 

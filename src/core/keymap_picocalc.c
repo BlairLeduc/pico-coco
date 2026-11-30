@@ -194,7 +194,7 @@ const keymap_t keymap_picocalc[] = {
     { PICOCALC_KEY_F1 + 1, KM_PAGE_DISC,     0, KM_MENU },
     { PICOCALC_KEY_F1 + 2, KM_PAGE_SNAPSHOT, 0, KM_MENU },
     { PICOCALC_KEY_F1 + 3, KM_PAGE_SETUP,    0, KM_MENU },
-    { PICOCALC_KEY_F1 + 4, KM_PAGE_MACHINE,  0, KM_MENU },
+    { PICOCALC_KEY_F1 + 4, KM_PAGE_CART,  0, KM_MENU },
     { PICOCALC_KEY_F6,     NOCELL,              KM_SHOT },
     { PICOCALC_KEY_F10,    KM_PAGE_ABOUT,    0, KM_MENU },
 };
