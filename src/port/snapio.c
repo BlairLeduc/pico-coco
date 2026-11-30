@@ -12,6 +12,7 @@
 #include "card.h"
 #include "dskio.h"
 #include "log.h"
+#include "rtc.h"
 #include "tapeio.h"
 
 static FIL s_file;
@@ -244,13 +245,17 @@ snap_status_t snapio_load(coco_t *m, bool *changed) {
     return st;
 }
 
-bool snapio_exists(unsigned slot) {
+bool snapio_exists(unsigned slot, uint16_t *date) {
     char p[40];
     static FILINFO fi;
+    *date = 0;
     path(p, sizeof p, slot, "SAV");
-    if (f_stat(p, &fi) == FR_OK) return true;
-    path(p, sizeof p, slot, "NEW");
-    return f_stat(p, &fi) == FR_OK;
+    if (f_stat(p, &fi) != FR_OK) {
+        path(p, sizeof p, slot, "NEW");
+        if (f_stat(p, &fi) != FR_OK) return false;
+    }
+    if (((uint32_t)fi.fdate << 16 | fi.ftime) != RTC_FAT_UNSET) *date = fi.fdate;
+    return true;
 }
 
 bool snapio_delete(unsigned slot) {

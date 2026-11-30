@@ -217,7 +217,10 @@ settings* afterwards.
 The *Snapshots* page (`F3`) saves the whole machine to one of four slots
 in `/coco/snaps/`, and loads it back, with the tape and the disks that
 were in. Loading one powers on as the machine that saved it, so the ROMs
-and cartridges it needs must be on the card.
+and cartridges it needs must be on the card. Choose a slot with Up and
+Down and press `Enter` to load it; `Tab` reaches *Save* and *Delete*.
+Each slot shows the day it was saved if the PicoCalc knew the date then,
+from the shell's clock or a DS3231.
 
 ### The joystick and game layouts
 

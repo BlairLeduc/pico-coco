@@ -2,6 +2,8 @@
 
 #include "rtc.h"
 
+#include "ff.h"
+
 #include "picocalc_shell.h"
 #include "pico/stdlib.h"
 #include "smartwatch.h"
@@ -131,4 +133,23 @@ void rtc_poll(void) {
     }
 #endif
     publish(now);
+}
+
+/* FatFs's clock (ffconf.h): local time, from the shell's clock or the
+ * DS3231's running on, as the SmartWatch has it, worked out afresh
+ * since the menu does not poll; without either, RTC_FAT_UNSET. Core 1,
+ * as all card work. */
+DWORD get_fattime(void) {
+    uint32_t secs;
+    if (g_clock.source == RTC_SHELL) {
+        if (!shell_now(&secs)) return RTC_FAT_UNSET;
+    } else if (g_clock.source == RTC_DS3231) {
+        secs = s_base + (uint32_t)((time_us_64() - s_base_us) / 1000000u);
+    } else {
+        return RTC_FAT_UNSET;
+    }
+    smartwatch_time_t t;
+    smartwatch_civil(secs, &t);
+    return (DWORD)(t.year - 1980u) << 25 | (DWORD)t.month << 21 | (DWORD)t.day << 16 |
+           (DWORD)t.hour << 11 | (DWORD)t.minute << 5 | (DWORD)(t.second / 2u);
 }

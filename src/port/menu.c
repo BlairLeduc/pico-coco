@@ -89,9 +89,11 @@ enum { T_LIST, T_EJECT, T_REWIND, T_NEW, T_FOCI };
 enum { K_LIST, K_EJECT, K_NEW, K_FOCI };
 #define DISK_ROWS TAPE_ROWS
 
-/* The Snapshots page, as pico-oric's: the slot, chosen with < > on any
- * of its rows, the three things to do with it, then every slot's state. */
-enum { N_SLOT, N_SAVE, N_LOAD, N_DELETE, N_COUNT };
+/* The Snapshots page: the four slots, each one's state and the day it
+ * was saved, then the Tapes page's row of buttons, which save into the
+ * slot chosen and delete it; Enter on a slot loads it. */
+enum { N_LIST, N_SAVE, N_DELETE, N_FOCI };
+_Static_assert(ROW_TOP + 1 + (int)SNAPIO_SLOTS < TAPE_BUTTONS, "the Snapshots page's rows fit");
 
 /* The Machine page: BASIC, the RAM and the cartridge staged, and the
  * power-on that applies them. */
@@ -140,8 +142,9 @@ static struct {
 
     int      setup_sel;
 
-    int      snap_sel;
+    int      snap_focus;           /* N_LIST or a button            */
     bool     used[SNAPIO_SLOTS];
+    uint16_t saved[SNAPIO_SLOTS];  /* FAT's date, 0 for none known  */
 
     unsigned n_tapes;
     int      tape_sel, tape_top;   /* into s_list                  */
@@ -403,21 +406,21 @@ static void draw_setup(void) {
 
 static void draw_snaps(void) {
     char line[TEXT_COLS + 1];
-    static const char *const rows[N_COUNT] = { NULL, " SAVE", " LOAD", " DELETE" };
-    for (int i = 0; i < N_COUNT; i++) {
-        if (i == N_SLOT) snprintf(line, sizeof line, " SLOT            < %u >", s_slot + 1u);
-        else snprintf(line, sizeof line, "%s", rows[i]);
-        textpage_line(s_scr, ROW_TOP + i, line, i == s.snap_sel);
-    }
-    /* Every slot's state, the chosen one marked. */
+    textpage_line(s_scr, ROW_TOP, " SLOT                      DATE", true);
     for (unsigned i = 0; i < SNAPIO_SLOTS; i++) {
-        snprintf(line, sizeof line, "%cSLOT %u: %s", i == s_slot ? '*' : ' ', i + 1u,
-                 !s.card ? "NO CARD" : s.used[i] ? "SAVED" : "EMPTY");
-        textpage_line(s_scr, ROW_TOP + N_COUNT + 1 + (int)i, line, false);
+        /* YY/MM/DD, as FAT packs the date (snapio.h). */
+        char date[12] = "--/--/--";
+        uint16_t d = s.saved[i];
+        if (s.used[i] && d)
+            snprintf(date, sizeof date, "%02u/%02u/%02u", (1980u + (d >> 9)) % 100u,
+                     (d >> 5) & 15u, d & 31u);
+        snprintf(line, sizeof line, " SLOT %u: %-7s       %s", i + 1u,
+                 !s.card ? "NO CARD" : s.used[i] ? "SAVED" : "EMPTY", date);
+        textpage_line(s_scr, ROW_TOP + 1 + (int)i, line,
+                      s.snap_focus == N_LIST && i == s_slot);
     }
-    textpage_line(s_scr, ROW_TOP + N_COUNT + 2 + (int)SNAPIO_SLOTS, " IN /COCO/SNAPS/. A LOAD POWERS", false);
-    textpage_line(s_scr, ROW_TOP + N_COUNT + 3 + (int)SNAPIO_SLOTS, " ON AS THE MACHINE IT WAS SAVED", false);
-    textpage_line(s_scr, ROW_TOP + N_COUNT + 4 + (int)SNAPIO_SLOTS, " ON, WITH ITS TAPE, CART, DISKS.", false);
+    static const char *const button[] = { [N_SAVE] = "[SAVE]", [N_DELETE] = "[DELETE]" };
+    draw_buttons(button, N_SAVE, N_FOCI, s.snap_focus);
 }
 
 static bool mpi_staged(void) { return s.st_cart == MENU_CART_MPI; }
@@ -726,7 +729,7 @@ static void draw(void) {
     static const char *const keys[] = {
         [P_MAIN] = " ARROWS ENTER  ESC RESUMES",  [P_TAPES] = " ENTER INSERTS  TAB  ESC BACK",
         [P_DISKS] = " < > DRIVE  ENTER  TAB  ESC BACK",
-        [P_SNAPS] = " < > SLOT  ENTER  ESC BACK",
+        [P_SNAPS] = " ENTER LOADS  ESC BACK",
         [P_SETUP] = " < > CHANGES  ESC BACK",     [P_MACHINE] = " < > STAGES  ENTER  ESC BACK",
         [P_ABOUT] = " ESC BACK",                  [P_HELP] = " ESC RESUMES",
     };
@@ -752,8 +755,10 @@ static void draw(void) {
         textpage_line(s_scr, ROW_KEYS, " ENTER MAKES IT  ESC CANCELS", true);
     } else {
         textpage_line(s_scr, ROW_STATUS, s.status, false);
-        textpage_line(s_scr, ROW_KEYS, s.page == P_TAPES && s.tape_focus != T_LIST
-                                       ? " ENTER  TAB  ESC BACK" : keys[s.page], true);
+        const char *k = keys[s.page];
+        if (s.page == P_TAPES && s.tape_focus != T_LIST) k = " ENTER  TAB  ESC BACK";
+        if (s.page == P_SNAPS && s.snap_focus != N_LIST) k = " ENTER  ESC BACK";
+        textpage_line(s_scr, ROW_KEYS, k, true);
     }
     display_present(s_scr, NULL);
     display_settle();   /* the border now, not at the next key */
@@ -824,13 +829,14 @@ static void open_disks(void) {
 }
 
 static void refresh_slots(void) {
-    for (unsigned i = 0; i < SNAPIO_SLOTS; i++) s.used[i] = s.card && snapio_exists(i);
+    for (unsigned i = 0; i < SNAPIO_SLOTS; i++)
+        s.used[i] = s.card && snapio_exists(i, &s.saved[i]);
 }
 
 static void open_snaps(void) {
     refresh_slots();
     s.page = P_SNAPS;
-    s.snap_sel = N_SAVE;
+    s.snap_focus = N_LIST;
     unsigned used = 0;
     char which[2 * SNAPIO_SLOTS + 1] = "";
     for (unsigned i = 0; i < SNAPIO_SLOTS; i++) {
@@ -1251,17 +1257,18 @@ static void snap_load(void) {
 
 static void key_snaps(uint8_t c) {
     switch (c) {
-    case PICOCALC_KEY_UP:   if (s.snap_sel > 0) s.snap_sel--; break;
-    case PICOCALC_KEY_DOWN: if (s.snap_sel < N_COUNT - 1) s.snap_sel++; break;
-    case PICOCALC_KEY_LEFT:
-    case PICOCALC_KEY_RIGHT:
-        s_slot = (s_slot + (c == PICOCALC_KEY_RIGHT ? 1u : SNAPIO_SLOTS - 1u)) % SNAPIO_SLOTS;
-        s.status[0] = 0;
+    case PICOCALC_KEY_TAB:  s.snap_focus = focus_step(s.snap_focus, N_FOCI, true, +1); break;
+    case PICOCALC_KEY_HOME: s.snap_focus = focus_step(s.snap_focus, N_FOCI, true, -1); break;
+    case PICOCALC_KEY_UP:
+        if (s.snap_focus == N_LIST && s_slot > 0) { s_slot--; s.status[0] = 0; }
+        break;
+    case PICOCALC_KEY_DOWN:
+        if (s.snap_focus == N_LIST && s_slot < SNAPIO_SLOTS - 1u) { s_slot++; s.status[0] = 0; }
         break;
     case PICOCALC_KEY_ENTER:
         if (!s.card) { say(" NO CARD", ""); break; }
         s.status[0] = 0;
-        if (s.snap_sel == N_SAVE) {
+        if (s.snap_focus == N_SAVE) {
             say(" SAVING...", "");
             draw();
             uint32_t us;
@@ -1276,12 +1283,12 @@ static void key_snaps(uint8_t c) {
                 say(" NOT SAVED: %.20s", snapshot_status_str(st));
             }
             refresh_slots();
-        } else if (s.snap_sel == N_LOAD) {
+        } else if (s.snap_focus == N_LIST) {
             say(" LOADING...", "");
             draw();
             s.status[0] = 0;
             snap_load();
-        } else if (s.snap_sel == N_DELETE) {
+        } else if (s.snap_focus == N_DELETE) {
             /* Destructive, so logged (EL §8.5). */
             bool gone = snapio_delete(s_slot);
             log_core1("  snapshot     : delete slot %u: %s\n", s_slot + 1u,

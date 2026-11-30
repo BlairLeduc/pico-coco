@@ -59,7 +59,10 @@ const char   *snapio_machine(const coco_t *m, const snap_info_t *info, machine_t
  * be powered on again rather than resumed. Any other refusal leaves it
  * as it was. */
 snap_status_t snapio_load(coco_t *m, bool *changed);
-bool          snapio_exists(unsigned slot);
+/* Whether the slot holds a state, its .sav or a .new left by a save cut
+ * off; and *date the day it was written, as FAT packs one, or 0 when
+ * the board had no clock (rtc.h's RTC_FAT_UNSET). */
+bool          snapio_exists(unsigned slot, uint16_t *date);
 bool          snapio_delete(unsigned slot);
 
 /* What the menu should say about the last load's media: a tape that

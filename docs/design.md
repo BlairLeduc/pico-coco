@@ -1804,7 +1804,11 @@ unknown (D6). **M12** (2026-11-16) adds `layout`, `standard` or a
 layout's name, and `fast_tape`, on by default; a layout the card does
 not have is said on the status row and the standard keys kept. Files are written with FatFs's fixed date
 (`FF_FS_NORTC`); the DS3231's time is used only by the SmartWatch
-(§12.7). **M13** adds `vdg` (§9.2) and `smartwatch` (§12.7).
+(§12.7). **2026-11-29**: files are stamped with the board's local time,
+`rtc.c`'s `get_fattime` from the shell's clock or the DS3231 as
+`rtc.h` orders them, and with the old fixed date, 2026-01-01 00:00,
+when the board has neither (`RTC_FAT_UNSET`), which the Snapshots
+page takes as no date known. **M13** adds `vdg` (§9.2) and `smartwatch` (§12.7).
 **2026-11-22** adds `artifacts` and `artifact_phase` (§9.5), spelt as
 the CoCo's manuals and its users spell the word; the code and these
 documents keep *artefact*; and `disk_sounds` (§10).
@@ -2504,6 +2508,12 @@ machine first, and one whose second pass fails powers the machine on
 again rather than resume it half loaded. A tape the state names that
 the card no longer has leaves the deck empty and says so on the status
 line.
+**2026-11-29**: the page as the Tapes and Disks pages: the four slots
+under an inverse header, each SAVED or EMPTY and the day it was saved
+as YY/MM/DD (`--/--/--` with no clock), Up and Down choosing one and
+Enter loading it, then [SAVE] and [DELETE] for the slot chosen, Tab
+between them. < > no longer choose the slot, and the page's note on
+what a load does is gone.
 
 **As built in M12** (2026-11-16): Setup gains the siblings' two rows.
 Keys goes round the standard map, `JOY RIGHT`, `JOY LEFT` and the
