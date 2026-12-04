@@ -375,12 +375,31 @@ else()
 
     # M2's bench: the 6809 alone, timed on the basic and mix workloads
     # (design.md §7.5, §17). One core, no LCD, keyboard or audio.
+    # Since the PSRAM bench (pico-coco3 design.md §4, design.md §21.4),
+    # each workload with the guest's memory in SRAM and then in the Plus
+    # 2 W's PSRAM, at 150 MHz or, with PICO_COCO_BENCH_MHZ=300, 300 MHz:
+    # the bench's alone, the emulator stays at 150 (D3). PICO_COCO_BENCH_CORE1
+    # has core 1 read flash through the XIP cache meanwhile (HW §9.8).
+    set(PICO_COCO_BENCH_MHZ 150 CACHE STRING "The bench's clk_sys in MHz: 150 or 300")
+    if (NOT PICO_COCO_BENCH_MHZ STREQUAL "150" AND NOT PICO_COCO_BENCH_MHZ STREQUAL "300")
+        message(FATAL_ERROR "PICO_COCO_BENCH_MHZ is 150 or 300, not ${PICO_COCO_BENCH_MHZ}")
+    endif()
+    option(PICO_COCO_BENCH_CORE1 "Core 1 reads flash through the XIP cache during the bench" OFF)
+    if (PICO_COCO_BENCH_CORE1)
+        set(PICO_COCO_BENCH_CORE1_ON 1)
+    else()
+        set(PICO_COCO_BENCH_CORE1_ON 0)
+    endif()
     add_executable(pico-coco-bench
         src/port/board.c
         src/port/bench_main.c
+        src/port/benchmem.c
     )
     pico_coco_firmware(pico-coco-bench)
-    target_link_libraries(pico-coco-bench pico_coco_bench)
+    target_link_libraries(pico-coco-bench pico_coco_bench
+        hardware_psram hardware_xip_cache hardware_flash pico_multicore)
     target_compile_definitions(pico-coco-bench PRIVATE
-        PICO_COCO_IDX_OUTLINE=${PICO_COCO_IDX_OUTLINE_ON})
+        PICO_COCO_IDX_OUTLINE=${PICO_COCO_IDX_OUTLINE_ON}
+        PICO_COCO_BENCH_MHZ=${PICO_COCO_BENCH_MHZ}
+        PICO_COCO_BENCH_CORE1=${PICO_COCO_BENCH_CORE1_ON})
 endif()

@@ -169,6 +169,20 @@ own; the C that loads them is our own.
 The programs are in the firmware, so the licence travels with it: its
 text is under *The BSD-3-Clause licence* below.
 
+## The PSRAM's timing arithmetic — Raspberry Pi Pico SDK
+
+`psram_timing_for` in `src/port/benchmem.c`, the PSRAM bench's QMI M1
+timing for 300 MHz (pico-coco3 `docs/design.md` §4), reproduces the
+arithmetic of `psram_configure_params` in the Pico SDK 2.3.1's
+`hardware_psram/psram.c` (divider, RX delay, max select and min
+deselect from the clock and the APS6404's limits), rewritten in that
+file's own form. It is in the bench firmware only.
+
+> Copyright (c) 2026 Raspberry Pi (Trading) Ltd.
+> SPDX-License-Identifier: BSD-3-Clause
+
+Its text is under *The BSD-3-Clause licence* below.
+
 ## The SP0256's microsequencer tables — Joseph Zbiciak, by way of MAME
 
 `src/core/sp0256.c` carries two tables from the SP0256 model that

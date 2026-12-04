@@ -24,13 +24,20 @@ void bus_write_slow(coco_t *m, uint16_t a, uint8_t v) {
 
 /* Every page reads from the bench's RAM; [protect_lo, protect_hi) of them
  * send their writes to the slow path, as ROM does. */
+static void map_pages(bench_t *b) {
+    for (unsigned p = 0; p < COCO_PAGE_COUNT; p++) {
+        uint8_t *base = &b->mem[p * COCO_PAGE_SIZE];
+        b->m.page[p].read = base;
+        b->m.page[p].write = (p >= b->protect_lo && p < b->protect_hi) ? NULL : base;
+    }
+}
+
 static void machine_clear(bench_t *b, unsigned protect_lo, unsigned protect_hi) {
     memset(b, 0, sizeof(*b));
-    for (unsigned p = 0; p < COCO_PAGE_COUNT; p++) {
-        uint8_t *base = &b->m.ram[p * COCO_PAGE_SIZE];
-        b->m.page[p].read = base;
-        b->m.page[p].write = (p >= protect_lo && p < protect_hi) ? NULL : base;
-    }
+    b->mem = b->m.ram;
+    b->protect_lo = protect_lo;
+    b->protect_hi = protect_hi;
+    map_pages(b);
     mc6809_init(&b->m.cpu);
 }
 
@@ -41,6 +48,7 @@ enum {
     L_START, L_STMT, L_NEXT, L_NOTDIG,
     L_LOADARG, L_STOREFAC,
     L_FADD, L_FNZ, L_SHIFT, L_SH, L_ADD, L_FDONE,
+    L_SC_LOOP, L_SC_TAP,
     L_COUNT
 };
 
@@ -441,6 +449,96 @@ void bench_mix_load(bench_t *b) {
     b->m.cpu.pc = MIX_CODE;
 }
 
+/* ---- scatter ------------------------------------------------------------ */
+
+#define SC_CODE   0xE000u   /* block 7, which is never remapped           */
+#define SC_PAGES_PER_SEGMENT (BENCH_BLOCK_SIZE / COCO_PAGE_SIZE)
+#define SC_REMAPPED (BENCH_SEGMENTS - 1u)
+
+static uint32_t sc_rnd(bench_t *b) {
+    uint32_t x = b->remap_rng;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return b->remap_rng = x;
+}
+
+/* Point segments 0-6 at their blocks in the region. */
+static void sc_apply(bench_t *b) {
+    for (unsigned s = 0; s < SC_REMAPPED; s++) {
+        uint8_t *base = b->region +
+                        (size_t)(b->map[s] & (b->region_blocks - 1u)) * BENCH_BLOCK_SIZE;
+        for (unsigned i = 0; i < SC_PAGES_PER_SEGMENT; i++) {
+            page_t *pg = &b->m.page[s * SC_PAGES_PER_SEGMENT + i];
+            pg->read = pg->write = base + i * COCO_PAGE_SIZE;
+        }
+    }
+}
+
+/* A new block for each of segments 0-6, from all 64. */
+static void sc_remap(bench_t *b) {
+    for (unsigned s = 0; s < SC_REMAPPED; s++)
+        b->map[s] = (uint8_t)(sc_rnd(b) % BENCH_REGION_BLOCKS);
+    sc_apply(b);
+    b->remaps++;
+}
+
+/* The loop: a Galois LFSR in D (taps $B400, period 65,535), stepped
+ * once an access group; an address in block 7 is passed over. Then four
+ * accesses at X, at offsets in different cache lines: a 16-bit load, a
+ * byte store, a 16-bit load and a 16-bit store. Only the LFSR decides a
+ * branch, so the counts are the memory's to leave alone. An offset that
+ * reaches block 7 writes nothing (its pages are protected) and reads
+ * the code. */
+void bench_scatter_load(bench_t *b, uint8_t *region, uint32_t region_bytes) {
+    machine_clear(b, SC_CODE >> 8, COCO_PAGE_COUNT);
+    b->region = region;
+    b->region_blocks = region_bytes / BENCH_BLOCK_SIZE;
+
+    /* The region and the 64 KB, from a fixed seed. */
+    uint32_t r = 0x5CA77E12u;
+    for (uint32_t i = 0; i < region_bytes; i += 4) {
+        r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+        memcpy(region + i, &r, 4);
+    }
+    for (uint32_t i = 0; i < SC_CODE; i++) {
+        r ^= r << 13; r ^= r >> 17; r ^= r << 5;
+        b->m.ram[i] = (uint8_t)(r >> 8);
+    }
+
+    asm_t a = { .mem = b->m.ram };
+    org(&a, SC_CODE);
+    here(&a, L_START);
+    OP(&a, 0xCC, 0xAC, 0xE1);                     /* LDD #$ACE1          */
+    here(&a, L_SC_LOOP);
+    OP(&a, 0x44, 0x56);                           /* LSRA, RORB          */
+    br(&a, BCC, L_SC_TAP);
+    OP(&a, 0x88, 0xB4);                           /* EORA #$B4           */
+    here(&a, L_SC_TAP);
+    OP(&a, CMPA_I, SC_CODE >> 8);
+    br(&a, BCC, L_SC_LOOP);                       /* not in block 7      */
+    OP(&a, 0x1F, 0x01,                            /* TFR D,X             */
+           0xEE, 0x84,                            /* LDU ,X              */
+           0xE7, 0x89, 0x03, 0x33,                /* STB $0333,X         */
+           0x10, 0xAE, 0x89, 0x07, 0x77,          /* LDY $0777,X         */
+           0xEF, 0x89, 0xFA, 0xAB);               /* STU -$0555,X        */
+    br(&a, BRA, L_SC_LOOP);
+    resolve(&a);
+
+    b->m.cpu.s = 0x3F00u;
+    b->m.cpu.pc = a.label[L_START];
+
+    b->remap_rng = 0x0C0C0003u;
+    sc_remap(b);
+}
+
+void bench_place(bench_t *b, uint8_t *mem) {
+    if (mem != b->mem) memcpy(mem, b->mem, COCO_ADDR_SPACE);
+    b->mem = mem;
+    map_pages(b);
+    if (b->region) sc_apply(b);
+}
+
 /* ---- Running --------------------------------------------------------- */
 
 /* Each slice's overshoot is carried as debt into the next, as the
@@ -456,6 +554,7 @@ uint64_t bench_run(bench_t *b, uint64_t cycles) {
         uint32_t ran = mc6809_run(&b->m, want);
         debt = ran - want;
         done += ran;
+        if (b->region) sc_remap(b);
     }
     return done;
 }

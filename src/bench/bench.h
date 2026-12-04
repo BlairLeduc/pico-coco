@@ -16,6 +16,15 @@
  *          not BASIC-shaped. Its code
  *          pages send writes to the slow path, which drops them, so a
  *          random store cannot rewrite it.
+ *   scatter the control that must show what memory costs: loads and
+ *          stores at addresses from a 16-bit LFSR, over a 64 KB space
+ *          whose 8 KB blocks (the GIME's page) 0-6 are remapped to
+ *          pseudo-random blocks of a 512 KB region after every slice
+ *          (pico-coco3 design.md §4; design.md §21.4). Block 7, the
+ *          code's, stays where it is. Nothing the guest decides depends
+ *          on what it reads, so its counts are the same whatever memory
+ *          is behind it and however large: a region smaller than 512 KB
+ *          is aliased, the 64 block numbers taken modulo its blocks.
  *
  * The CPU's own run loop is what is timed (mc6809_run), in slices of one
  * NTSC field, the shape the machine's loop will have (design.md §13.1).
@@ -58,10 +67,27 @@
 #define BENCH_BASIC_RUN_INSNS    2118076u
 #define BENCH_MIX_RUN_CYCLES     8960403u
 #define BENCH_MIX_RUN_INSNS      1760687u
+#define BENCH_SCATTER_RUN_CYCLES 8960403u
+#define BENCH_SCATTER_RUN_INSNS  1970677u
 
-/* The machine's own RAM serves as the flat bus's (coco.h). */
+/* scatter's region: 64 blocks of 8 KB, the 512 KB of a CoCo 3 or a MOOH. */
+#define BENCH_BLOCK_SIZE         8192u
+#define BENCH_REGION_BLOCKS      64u
+#define BENCH_REGION_SIZE        (BENCH_REGION_BLOCKS * BENCH_BLOCK_SIZE)
+#define BENCH_SEGMENTS           (COCO_ADDR_SPACE / BENCH_BLOCK_SIZE)
+
+/* The machine's own RAM serves as the flat bus's (coco.h), unless
+ * bench_place moves the 64 KB elsewhere. */
 typedef struct {
-    coco_t  m;
+    coco_t   m;
+    uint8_t *mem;                       /* the 64 KB: m.ram or elsewhere */
+    unsigned protect_lo, protect_hi;    /* pages whose writes are dropped */
+    /* scatter's alone: NULL for the others. */
+    uint8_t *region;
+    uint32_t region_blocks;             /* a power of two, up to 64       */
+    uint32_t remap_rng;
+    uint8_t  map[BENCH_SEGMENTS];       /* each segment's block, 0-63     */
+    uint32_t remaps;
 } bench_t;
 
 /* Clear the machine, assemble the basic program, and point the CPU at it.
@@ -72,9 +98,18 @@ void bench_basic_load(bench_t *b);
  * CPU at it. */
 void bench_mix_load(bench_t *b);
 
+/* Clear the machine, assemble scatter at $E000, fill the region, and map
+ * segments 0-6 into it. `region_bytes` is a power of two from 8 KB to
+ * BENCH_REGION_SIZE. */
+void bench_scatter_load(bench_t *b, uint8_t *region, uint32_t region_bytes);
+
+/* Move the guest's 64 KB to `mem` (copied, not cleared), and point the
+ * page table at it; scatter's segments stay in its region. */
+void bench_place(bench_t *b, uint8_t *mem);
+
 /* Run in BENCH_SLICE_CYCLES slices, each slice's overshoot carried as debt
  * into the next, until at least `cycles` have passed; return the cycles
- * run. */
+ * run. Scatter's segments are remapped after every slice. */
 uint64_t bench_run(bench_t *b, uint64_t cycles);
 
 #endif /* PICO_COCO_BENCH_H */
