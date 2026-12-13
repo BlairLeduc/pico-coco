@@ -120,13 +120,20 @@ presses the CoCo keys that give the same character. The ones that differ:
 | `CLEAR` | `Tab`, or `Ctrl` (OS-9's control key: `Ctrl`+`0` is its case lock) |
 | ← | `Backspace` or `Del` |
 | the arrows | the arrow keys |
-| `SHIFT` with an arrow | `Alt` with the arrow (`Alt`+← erases a line) |
+| `SHIFT` with an arrow | `Shift` with the arrow on PKB2 firmware, or `Alt` with the arrow on either firmware |
 | `SHIFT`+`0` (lower case) | `Alt`+`0` |
 | ↑ | `^` |
 | `SHIFT`+↑ | `_` |
 | `SHIFT`+`@` (pause a listing) | `Alt`+`@` |
 
 The CoCo has no `{`, `}`, `|`, `` ` `` or `~`, so those type nothing.
+
+PicoCalc keyboards running PKB2 firmware can report both Shifts and
+all four arrows as held switches during gameplay. To try it in BASIC,
+open Setup with `F4`, set `KEYS` to `STANDARD`, and return with `Esc`.
+Type a few characters without pressing Enter, then hold either Shift
+and tap Left. The line should clear. Typing and the menu still use
+cooked FIFO events, and stock keyboard firmware uses the legacy FIFO.
 
 Use the following keys for the emulator itself:
 

@@ -1772,6 +1772,24 @@ play, not logged.**
   `w` as strafe left and right, used together with the arrows and `p`.
   Nothing was reported lost or stuck.
 
+### 6.4 Replacement keyboard firmware (PKB2)
+
+The port checks for version `0x20` and the four-byte `PKB2` signature
+at `0x12` during boot. On a match, the guest poll drains up to three
+FIFO replies and, when it observes an empty FIFO, reads the 11-byte
+bitmap at `0x10`. It uses the active-low arrow bits at byte 9 and the
+two active-high Shift bits at byte 10 to reconcile the guest's held
+keys. The FIFO still supplies taps between samples, cooked characters
+and emulator shortcuts. Menus keep the cooked Page Up and Page Down
+codes. Stock firmware uses the legacy FIFO at 10 kHz.
+
+The BASIC ROM tests exercise Shift+Left with the simulated bitmap. The
+pilot was also tested on a PicoCalc with both firmware images and the
+standard layout. On PKB2, Left deletes a character and Shift+Left clears
+the line. On stock firmware, Left deletes a character and Shift+Left
+produces no key. A joystick layout routes the arrows to the guest
+joystick. Select `STANDARD` in Setup's `KEYS` row for this check.
+
 ---
 
 ## 7. Storage

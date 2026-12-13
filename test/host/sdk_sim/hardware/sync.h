@@ -3,7 +3,11 @@
 #ifndef PICO_COCO_SIM_SYNC_H
 #define PICO_COCO_SIM_SYNC_H
 
+#include <stdatomic.h>
+
 #include "sdk_sim.h"
+
+static inline void __dmb(void) { atomic_thread_fence(memory_order_seq_cst); }
 
 static inline uint32_t save_and_disable_interrupts(void) {
     uint32_t was = g_sim.irq_masked;

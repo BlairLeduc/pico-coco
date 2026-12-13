@@ -35,6 +35,13 @@ foreach(t ${PICO_COCO_HOST_TESTS})
     add_test(NAME ${t} COMMAND ${t})
     set_tests_properties(${t} PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
+
+add_executable(test_pkb2 test_pkb2.c ${PROJECT_SOURCE_DIR}/src/port/kbd.c)
+target_link_libraries(test_pkb2 PRIVATE pico_coco_core)
+target_include_directories(test_pkb2 PRIVATE sdk_sim ${PROJECT_SOURCE_DIR}/src/port)
+target_compile_options(test_pkb2 PRIVATE ${PICO_COCO_WARNINGS})
+add_test(NAME test_pkb2 COMMAND test_pkb2)
+
 # The tests that run the real ROMs share the harness (§15.3), and find
 # the images in roms/ unless PICO_COCO_ROMS says otherwise.
 foreach(t test_boot test_romset test_screen test_keyboard test_audio_rom test_tape test_cart
