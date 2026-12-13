@@ -89,6 +89,29 @@ void keymatrix_event(keymatrix_t *k, uint8_t state, uint8_t code) {
     enqueue(k, state, code, canon);
 }
 
+void keymatrix_sync_directions(keymatrix_t *k, uint8_t down) {
+    static const uint8_t codes[] = {
+        PICOCALC_KEY_SHIFT_L, PICOCALC_KEY_SHIFT_R, PICOCALC_KEY_RIGHT,
+        PICOCALC_KEY_UP, PICOCALC_KEY_DOWN, PICOCALC_KEY_LEFT,
+    };
+
+    /* The first sample can include keys held across a menu or pause. Let
+     * their FIFO events through, but don't generate a new press from them. */
+    if (!k->direction_sampled) {
+        k->direction_sampled = true;
+        k->direction_blocked = down;
+    }
+    k->direction_blocked &= down;
+
+    for (unsigned i = 0; i < sizeof codes; i++) {
+        uint8_t bit = (uint8_t)(1u << i);
+        if (!(down & bit))
+            keymatrix_event(k, KEY_EV_RELEASED, codes[i]);
+        else if (!(k->direction_blocked & bit))
+            keymatrix_event(k, KEY_EV_PRESSED, codes[i]);
+    }
+}
+
 static int find_held(const keymatrix_t *k, uint8_t canon) {
     for (int i = 0; i < k->n; i++) {
         if (k->held[i].canon == canon) return i;

@@ -17,9 +17,8 @@
 #define SB_ADDR     0x1Fu
 #define SB_HZ       10000u
 
-/* A byte and its ACK are 0.9 ms at 10 kHz; each phase is at most three
- * bytes. 20 ms is generous without letting a wedged bus stall a frame
- * for long. */
+/* A byte and its ACK are 0.9 ms at 10 kHz. Allow 20 ms per phase,
+ * including the address, for the longest reply used here (11 bytes). */
 #define SB_TIMEOUT_US 20000u
 
 static volatile bool s_busy;
@@ -47,18 +46,14 @@ static sb_status_t sb_status(int rc, int want) {
     return (rc == PICO_ERROR_TIMEOUT) ? SB_TIMEOUT : SB_NACK;
 }
 
-/* Write `n` bytes, then read the two-byte reply the MCU has prepared. */
-static sb_status_t sb_transact(const uint8_t *out, size_t n, uint8_t reply[2]) {
+static sb_status_t sb_transact(const uint8_t *out, size_t n, uint8_t *reply, size_t len) {
     if (!sb_acquire()) return SB_BUSY;
-
-    uint8_t scratch[2];
-    uint8_t *in = reply ? reply : scratch;
 
     sb_status_t st = sb_status(
         i2c_write_timeout_us(SB_I2C, SB_ADDR, out, n, false, SB_TIMEOUT_US), (int)n);
     if (st == SB_OK) {
         st = sb_status(
-            i2c_read_timeout_us(SB_I2C, SB_ADDR, in, 2, false, SB_TIMEOUT_US), 2);
+            i2c_read_timeout_us(SB_I2C, SB_ADDR, reply, len, false, SB_TIMEOUT_US), (int)len);
     }
 
     sb_release();
@@ -75,15 +70,22 @@ uint32_t sb_init(void) {
 }
 
 sb_status_t sb_read(uint8_t reg, uint8_t reply[2]) {
+    uint8_t scratch[2];
+    return sb_read_bytes(reg, reply ? reply : scratch, 2);
+}
+
+sb_status_t sb_read_bytes(uint8_t reg, uint8_t *reply, size_t len) {
     /* A read of RST resets the MCU after one second (§6). Nothing in this
      * emulator wants that, and it is one typo away from SB_REG_FIF. */
-    if ((reg & ~SB_WRITE) == SB_REG_RST) return SB_REFUSED;
-    return sb_transact(&reg, 1, reply);
+    if ((reg & ~SB_WRITE) == SB_REG_RST || !reply || len == 0 || len > SB_MTX_LEN)
+        return SB_REFUSED;
+    return sb_transact(&reg, 1, reply, len);
 }
 
 sb_status_t sb_write(uint8_t reg, uint8_t value, uint8_t reply[2]) {
     uint8_t out[2] = { (uint8_t)(reg | SB_WRITE), value };
-    return sb_transact(out, 2, reply);
+    uint8_t scratch[2];
+    return sb_transact(out, 2, reply ? reply : scratch, 2);
 }
 
 uint32_t sb_error_count(void) {
