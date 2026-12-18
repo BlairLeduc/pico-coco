@@ -1327,8 +1327,9 @@ backlights need them; Page Up and Page Down are taken back to the arrows
 they are, with Shift down. The bitmap of the physical keys puts right
 what the FIFO lost, for the arrows and the Shifts, which a game holds:
 it is read when a FIFO read has failed or the ring was full, and four
-times a second while one of them is down, always after the FIFO has read
-empty. The first version read it at every poll, 30 a second, and each
+times a second while one of them is down, always in a poll that found
+the FIFO empty: after two events in the same poll it made 27.8 ms, past
+a field (2026-12-18). The first version read it at every poll, 30 a second, and each
 poll took 17.9 ms of core 1; now a poll is 4.9 ms, but for those. The
 menu and stock firmware are polled as before.
 

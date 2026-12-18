@@ -159,8 +159,9 @@ int main(void) {
     queue_one(KEY_EV_RELEASED, PICOCALC_KEY_PAGE_UP);
     CHECK(kbd_poll() == 1 && kbd_pop(&state, &code));
 
-    /* An event lost with more still queued: the sample waits until the
-     * FIFO has been seen empty, or an old event would undo it. */
+    /* An event lost with more still queued: the sample waits until a poll
+     * finds nothing in the FIFO, or an old event would undo it, and the
+     * poll would run past a field. */
     fifo_fails = 1;
     CHECK(kbd_poll_guest() == 0);
     queue_one(KEY_EV_PRESSED, 'a');
@@ -168,7 +169,26 @@ int main(void) {
     queue_more(KEY_EV_PRESSED, 'b');
     queue_more(KEY_EV_RELEASED, 'b');
     CHECK(kbd_poll_guest() == 3 && matrix_reads == before && next_event == 3);
-    CHECK(kbd_poll_guest() == 1 && matrix_reads == before + 1);
+    CHECK(kbd_poll_guest() == 1 && matrix_reads == before);
+    CHECK(kbd_poll_guest() == 0 && matrix_reads == before + 1);
+    apply();
+    CHECK(keys.n == 0);
+
+    /* With a direction down and an event in every poll, the bitmap falls
+     * due and waits; the first quiet poll reads it. */
+    arrows = LEFT_DOWN;
+    queue_one(KEY_EV_PRESSED, PICOCALC_KEY_LEFT);
+    CHECK(kbd_poll_guest() == 1);
+    before = matrix_reads;
+    for (unsigned i = 0; i < 40; i++) {
+        queue_one(KEY_EV_HELD, PICOCALC_KEY_LEFT);
+        CHECK(kbd_poll_guest() == 1 && matrix_reads == before);
+        kbd_feed_guest(&keys);
+    }
+    CHECK(kbd_poll_guest() == 0 && matrix_reads == before + 1);
+    arrows = 0xFF;
+    queue_one(KEY_EV_RELEASED, PICOCALC_KEY_LEFT);
+    CHECK(kbd_poll_guest() == 1);
     apply();
     CHECK(keys.n == 0);
 
@@ -179,7 +199,8 @@ int main(void) {
     CHECK(kbd_poll_guest() == 0);
     queue_one(KEY_EV_PRESSED, 'c');
     before = matrix_reads;
-    CHECK(kbd_poll_guest() == 1 && matrix_reads == before + 1);
+    CHECK(kbd_poll_guest() == 1 && matrix_reads == before);
+    CHECK(kbd_poll_guest() == 0 && matrix_reads == before + 1);
     apply();
     CHECK(keys.n == 1);
     matrix_available = true;

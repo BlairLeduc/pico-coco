@@ -114,9 +114,10 @@ unsigned kbd_poll_guest(void) {
      * down, which a lost release would hold for ever. */
     if (s_sync_in) s_sync_in--;
     if (!s_down) s_sync_in = PKB2_SYNC_POLLS;
-    /* Only once the FIFO is empty, so that no older event still in it can
-     * undo the sample. */
-    if (empty && (s_lost || s_sync_in == 0)) {
+    /* Only when the FIFO had nothing: an older event still in it would undo
+     * the sample, and events and the bitmap in one poll are up to 28 ms,
+     * past a field. One that is due waits for the next quiet poll. */
+    if (empty && n == 0 && (s_lost || s_sync_in == 0)) {
         uint8_t r[SB_MTX_LEN];
         if (sb_read_bytes(SB_REG_MTX, r, sizeof r) == SB_OK && r[0] == SB_REG_MTX) {
             uint8_t arrows = (uint8_t)(r[9] ^ 0xFFu);
