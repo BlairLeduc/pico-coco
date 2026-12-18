@@ -59,7 +59,7 @@
 #define KM_PAGE_DISC     2u
 #define KM_PAGE_SNAPSHOT 3u
 #define KM_PAGE_SETUP    4u
-#define KM_PAGE_MACHINE  5u
+#define KM_PAGE_CART     5u
 #define KM_PAGE_HELP     6u
 #define KM_PAGE_ABOUT    7u
 
@@ -250,6 +250,10 @@ typedef struct {
     uint8_t open[COCO_KEY_EVENT_QUEUE];
     uint8_t n_open;
 
+    /* Ignore only snapshot presses held when this guest session starts. */
+    uint8_t direction_blocked;
+    bool direction_sampled;
+
     /* In the order they went down: the latest that says anything about
      * the guest's SHIFT decides it (keymatrix_field). */
     keymatrix_held_t held[COCO_KEY_HELD_MAX];
@@ -310,6 +314,10 @@ unsigned keymatrix_run_places(unsigned fields);
  * (hardware-notes.md §6.3): with Alt down it is the I key, so a release
  * that arrives as 'i' after Alt has gone up still finds its press. */
 void keymatrix_event(keymatrix_t *k, uint8_t state, uint8_t code);
+
+/* Reconcile the held Shift and arrow keys after the FIFO runs empty.
+ * Active-high bits, in order: left Shift, right Shift, Right, Up, Down, Left. */
+void keymatrix_sync_directions(keymatrix_t *k, uint8_t down);
 
 /* Once a field, before the guest runs: replay queued events, drive the
  * matrix and the joysticks from the held set, and age it.

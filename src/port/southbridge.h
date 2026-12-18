@@ -13,6 +13,7 @@
 #define PICO_COCO_SOUTHBRIDGE_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Registers (hardware-notes.md §6). */
@@ -23,6 +24,10 @@
 #define SB_REG_FIF  0x09u   /* [state, key], [0,0] when empty                */
 #define SB_REG_BK2  0x0Au   /* [reg, keyboard backlight]                     */
 #define SB_REG_BAT  0x0Bu   /* [reg, percent | bit 7 charging]               */
+#define SB_REG_OFF  0x0Eu   /* read: not 0 if it can; write: off in N s, N≥6 */
+#define SB_REG_MTX  0x10u   /* PKB2: register, 8 columns, arrows, modifiers */
+#define SB_REG_SIG  0x12u   /* PKB2: four identification bytes              */
+#define SB_MTX_LEN  11u
 
 #define SB_WRITE    0x80u   /* OR into the register number to write it       */
 
@@ -38,9 +43,9 @@ typedef enum {
  * rate the peripheral actually took. */
 uint32_t sb_init(void);
 
-/* Every register replies with two bytes; what they mean is per register
- * (see above), so the raw pair is returned. */
+/* Read a legacy two-byte register, or an extension with a fixed reply size. */
 sb_status_t sb_read(uint8_t reg, uint8_t reply[2]);
+sb_status_t sb_read_bytes(uint8_t reg, uint8_t *reply, size_t len);
 
 /* Write one register. The MCU prepares a two-byte reply to a write as
  * well; it is read back and returned in `reply` (may be NULL). */

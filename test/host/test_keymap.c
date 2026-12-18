@@ -661,7 +661,7 @@ int main(void) {
         /* F1-F5 open §14's pages, with or without Alt held; F6, Shift+F1,
          * is a screenshot; F10 is About. */
         static const uint8_t pages[5] = {
-            KM_PAGE_TAPE, KM_PAGE_DISC, KM_PAGE_SNAPSHOT, KM_PAGE_SETUP, KM_PAGE_MACHINE,
+            KM_PAGE_TAPE, KM_PAGE_DISC, KM_PAGE_SNAPSHOT, KM_PAGE_SETUP, KM_PAGE_CART,
         };
         for (unsigned alt = 0; alt < 2; alt++) {
             for (unsigned f = 0; f < 5; f++) {

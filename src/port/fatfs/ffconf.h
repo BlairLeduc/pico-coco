@@ -271,7 +271,9 @@
 /  Note that enabling exFAT discards ANSI C (C89) compatibility. */
 
 
-#define FF_FS_NORTC		1
+/* The board's clock stamps files (rtc.c, get_fattime); without one,
+ * the date below, as before (design.md §14). */
+#define FF_FS_NORTC		0
 #define FF_NORTC_MON	1
 #define FF_NORTC_MDAY	1
 #define FF_NORTC_YEAR	2026

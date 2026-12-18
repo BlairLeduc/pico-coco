@@ -1333,6 +1333,21 @@ costs no key here, unlike the Oric's; at 1 field held, the control, 7 to
 10 lines were stored. While a program runs, BASIC's BREAK check keeps
 the last key it saw for `INKEY$`, and nothing reaches the prompt after.
 
+**PKB2 keyboard firmware** (2026-12-17, `kbd.c`, HW §6.4). Found at boot
+by its signature. Its FIFO delivers every press and release, Shift with
+an arrow included, so the guest's keys still come from the FIFO, read
+once a field rather than at 30 Hz. The translated codes are kept, since
+typing is by character (§11.3) and the MCU's Alt shortcuts for the
+backlights need them; Page Up and Page Down are taken back to the arrows
+they are, with Shift down. The bitmap of the physical keys puts right
+what the FIFO lost, for the arrows and the Shifts, which a game holds:
+it is read when a FIFO read has failed or the ring was full, and four
+times a second while one of them is down, always in a poll that found
+the FIFO empty: after two events in the same poll it made 27.8 ms, past
+a field (2026-12-18). The first version read it at every poll, 30 a second, and each
+poll took 17.9 ms of core 1; now a poll is 4.9 ms, but for those. The
+menu and stock firmware are polled as before.
+
 ### 11.2 The matrix
 
 Eight columns driven from PIA0 port B, seven rows read on port A. The
@@ -1361,8 +1376,9 @@ M5 (`keymap_picocalc.c` holds the table and its reasons):
   Shift chord can take (HW §6.3), and Ctrl, held as Shift is SHIFT
   (M13). Backspace and Del are ←.
 - **The guest's arrows** are the PicoCalc's. The guest's shifted arrows
-  (SHIFT+← erases a line on the CoCo) cannot come from Shift+arrow, which
-  sends nothing for Left and Right, so **Alt with an arrow** is SHIFT
+  (SHIFT+← erases a line on the CoCo) come from Shift+arrow with PKB2
+  firmware (§11.1). Stock firmware sends nothing for Shift with Left or
+  Right, so **Alt with an arrow** is SHIFT
   with it; Alt+0 is SHIFT+0 (lower case) and Alt+`@` SHIFT+@ (pause a
   listing). The keys the PicoCalc sends only with Shift are their base
   key's cell with SHIFT: End is SHIFT+←, PgUp and PgDn SHIFT+↑ and ↓,
@@ -1819,7 +1835,11 @@ unknown (D6). **M12** (2026-11-16) adds `layout`, `standard` or a
 layout's name, and `fast_tape`, on by default; a layout the card does
 not have is said on the status row and the standard keys kept. Files are written with FatFs's fixed date
 (`FF_FS_NORTC`); the DS3231's time is used only by the SmartWatch
-(§12.7). **M13** adds `vdg` (§9.2) and `smartwatch` (§12.7).
+(§12.7). **2026-11-29**: files are stamped with the board's local time,
+`rtc.c`'s `get_fattime` from the shell's clock or the DS3231 as
+`rtc.h` orders them, and with the old fixed date, 2026-01-01 00:00,
+when the board has neither (`RTC_FAT_UNSET`), which the Snapshots
+page takes as no date known. **M13** adds `vdg` (§9.2) and `smartwatch` (§12.7).
 **2026-11-22** adds `artifacts` and `artifact_phase` (§9.5), spelt as
 the CoCo's manuals and its users spell the word; the code and these
 documents keep *artefact*; and `disk_sounds` (§10).
@@ -2519,6 +2539,12 @@ machine first, and one whose second pass fails powers the machine on
 again rather than resume it half loaded. A tape the state names that
 the card no longer has leaves the deck empty and says so on the status
 line.
+**2026-11-29**: the page as the Tapes and Disks pages: the four slots
+under an inverse header, each SAVED or EMPTY and the day it was saved
+as YY/MM/DD (`--/--/--` with no clock), Up and Down choosing one and
+Enter loading it, then [SAVE] and [DELETE] for the slot chosen, Tab
+between them. < > no longer choose the slot, and the page's note on
+what a load does is gone.
 
 **As built in M12** (2026-11-16): Setup gains the siblings' two rows.
 Keys goes round the standard map, `JOY RIGHT`, `JOY LEFT` and the
@@ -2549,6 +2575,35 @@ the drives' steps and motor on and off (§10).
 §9.5. Its twelve rows reach the status row, so the bindings of the
 layout in force are no longer shown under them; there had been room
 for only the first two.
+
+**2026-11-29**: the pages as `docs/menus.txt`, the owner's design. The
+title is PICO COCO. The main page's items are Tapes, Disks, Snapshots,
+Setup, Cartridge and Status, a blank row, then Soft reset (the reset
+button), Hard reset (off and on), Save settings, Exit to shell and
+About; without UF2 Loader, Exit to shell is Power off, which writes the
+southbridge's off register (HW §6) after the card is unmounted.
+**The menu offers 64K and Extended Color BASIC alone** (the owner,
+2026-11-29): the Machine page, with BASIC and RAM, is gone, and Apply
+keeps the running machine's; `basic` and `ram` in the settings file,
+and a snapshot of another machine, still choose one. Setup is CPU (the
+6809 alone, a row for M15), VDG, Artifacts (none, simple, full), Phase,
+Background; Arrows (the Keys row renamed: L analog, L digital, keys,
+R digital, R analog, then the card's layouts); Backlight, Volume; Fast
+tape, in groups a row apart; Tab and Shift+Tab go to the first row of
+the next group and of the one before (the owner, 2026-11-30). Status has Performance and Media, the perf
+and status lines. The Cartridge page (F5) stages CONNECT (single or
+Multi-Pak), then CART, or SWITCH and the four slots; a kind is none,
+the disk controller, Speech/Sound, Orchestra-90, the RS-232 pak, the
+SmartWatch (a slot's) or ROM cartridge, whose ROM row chooses the
+image. Under them are the settings of the cartridge, or of the slot
+last chosen: the disk controller's ROM (RS-DOS) and SNDS (Disk sounds,
+moved from Setup), the Orchestra-90's Stereo and Filter (from Setup's
+one row), which take effect at once. Enter on CART or a slot goes into
+its settings rows, which Up and Down then keep to, the row's name
+inverse while they do, and Esc comes back to the row (the owner,
+2026-11-29). [APPLY AND RESTART] is the Tapes
+page's row of buttons with one, Tab to it. About lists the seven ROMs
+a 64K Extended machine and its cartridges read, FOUND or MISSING.
 
 ---
 
@@ -2814,7 +2869,8 @@ configuration; once settled, it is a constant.
    transfer is new to the family.
 6. **The keyboard.** The PicoCalc resolves Shift itself and swallows
    some chords (HW §6.3). Typing by character suits it; games that read
-   SHIFT with the arrows do not, and need layouts.
+   SHIFT with the arrows do not, and need layouts or the PKB2 keyboard
+   firmware, which delivers those chords (§11.1).
 7. **No ROM can be shipped**, so first use needs a card prepared from
    the README, and CI cannot run the real ROMs.
 8. **Secondary sources.** §3 is written from memory and from another

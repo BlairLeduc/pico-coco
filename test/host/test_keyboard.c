@@ -244,6 +244,14 @@ static int editing_keys(void) {
     guest_fields(&g, 5);
     CHECK(strcmp(input(), "") == 0, "%s: Alt+Left left \"%s\"", label, input());
 
+    guest_type(&g, "pilot");
+    keymatrix_sync_directions(&g.k, 0);
+    keymatrix_sync_directions(&g.k, 0x21u);  /* Physical left Shift and Left. */
+    guest_fields(&g, 5);
+    keymatrix_sync_directions(&g.k, 0);
+    guest_fields(&g, 5);
+    CHECK(strcmp(input(), "") == 0, "%s: physical Shift+Left did not erase the line", label);
+
     /* Tab is CLEAR: the screen cleared, the cursor at the top. */
     fresh();
     guest_press(&g, PICOCALC_KEY_TAB, false, false);
