@@ -554,6 +554,11 @@ idle 30.6 and 30.5 %, compute 27.3 and 26.8 %, scroll 35.5 and 34.6 %,
 PMODE 4 28.4 and 27.4 %, SET 27.3 and 27.0 %, sound 32.7 and 32.5 %:
 0.1-1.0 points, 1-4 % of the host cycles an instruction. The real
 presenter evicts far less than the bench's streaming core 1 did.
+Again on 2026-12-18 with v1.2 merged, against v1.2, each workload on one
+build and then the other, 40 s each: idle 30.0 and 29.8 %, compute 26.4
+and 26.1 %, scroll 34.2 and 33.9 %, PMODE 4 26.9 and 26.6 %, SET 26.5
+and 26.2 %, sound 31.9 and 31.6 %: 0.2-0.3 points, 0.5-1.0 % of the host
+cycles an instruction, with no frame dropped and no underrun in either.
 
 ---
 
