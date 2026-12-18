@@ -2558,7 +2558,8 @@ and a snapshot of another machine, still choose one. Setup is CPU (the
 6809 alone, a row for M15), VDG, Artifacts (none, simple, full), Phase,
 Background; Arrows (the Keys row renamed: L analog, L digital, keys,
 R digital, R analog, then the card's layouts); Backlight, Volume; Fast
-tape, in groups a row apart. Status has Performance and Media, the perf
+tape, in groups a row apart; Tab and Shift+Tab go to the first row of
+the next group and of the one before (the owner, 2026-11-30). Status has Performance and Media, the perf
 and status lines. The Cartridge page (F5) stages CONNECT (single or
 Multi-Pak), then CART, or SWITCH and the four slots; a kind is none,
 the disk controller, Speech/Sound, Orchestra-90, the RS-232 pak, the

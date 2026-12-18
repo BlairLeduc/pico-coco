@@ -721,7 +721,7 @@ static void draw(void) {
         [P_MAIN] = " ARROWS ENTER  ESC BACK",   [P_TAPES] = " ENTER INSERTS  TAB  ESC BACK",
         [P_DISKS] = " < > DRIVE  ENTER  TAB  ESC BACK",
         [P_SNAPS] = " ENTER LOADS  TAB  ESC BACK",
-        [P_SETUP] = " < > CHANGES  ESC BACK",   [P_CART] = " < > CHANGES  TAB  ESC BACK",
+        [P_SETUP] = " < > CHANGES  TAB  ESC BACK", [P_CART] = " < > CHANGES  TAB  ESC BACK",
         [P_STATUS] = " < > CHANGES  ESC BACK",  [P_ABOUT] = " ESC BACK",
         [P_HELP] = " ESC BACK",
     };
@@ -1372,11 +1372,28 @@ static void step_layout(int dir) {
                         : keymapio_get((unsigned)(at - (at > KEYLAYOUT_STANDARD_AT))));
 }
 
+/* A row that starts one of Setup's groups: the first, or one after a
+ * blank row. */
+static bool setup_group_start(int i) {
+    return i == 0 || k_setup_row[i] != k_setup_row[i - 1] + 1;
+}
+
+/* The first row of the next group (Tab) or the one before (Shift+Tab),
+ * round and round (the owner, 2026-11-30). */
+static int setup_group(int i, int dir) {
+    while (!setup_group_start(i)) i--;
+    do i = (i + D_COUNT + dir) % D_COUNT;
+    while (!setup_group_start(i));
+    return i;
+}
+
 static void key_setup(uint8_t c) {
     int dir = 0;
     switch (c) {
     case PICOCALC_KEY_UP:    s.setup_sel = (s.setup_sel + D_COUNT - 1) % D_COUNT; return;
     case PICOCALC_KEY_DOWN:  s.setup_sel = (s.setup_sel + 1) % D_COUNT; return;
+    case PICOCALC_KEY_TAB:   s.setup_sel = setup_group(s.setup_sel, 1); return;
+    case PICOCALC_KEY_HOME:  s.setup_sel = setup_group(s.setup_sel, -1); return;
     case PICOCALC_KEY_LEFT:  dir = -1; break;
     case PICOCALC_KEY_RIGHT: dir = 1; break;
     case PICOCALC_KEY_ENTER: dir = 0; break;
