@@ -32,9 +32,9 @@ PKB2 keyboard firmware, the UART0 build.
   events in the same poll, after one event, and a bitmap that is due put
   off by each event. The host suite passes, 46 of 46, and the UART0 and
   release builds are clean.
-- **The menus**, 2026-12-18: the owner used all the new pages on the
-  board, and Tab and Shift+Tab between Setup's groups, and reported them
-  working.
+- **The menus**, 2026-12-18: Tab and Shift+Tab between Setup's groups
+  work, by the owner's report, and the owner tried all the new pages on
+  the board and reported no fault.
 
 **Not checked:** the new keyboard code on a board with the stock keyboard
 firmware; the release build on a board; which of the pages' commands the
