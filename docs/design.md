@@ -2506,6 +2506,11 @@ The family's (EL §10), by D5:
   **About page** with the version from `git describe` at build time
   (EL §10).
 - **Return to the shell**, when UF2 Loader started the image (D7).
+- **What the image says of itself** (2026-12-18): the `.uf2` carries the
+  name, the version, a one-line description and the build date as the
+  SDK's binary info (`info.c`), which `picotool info` and the PicoCalc
+  shell's `uf2info` show. The date is taken with the version at build
+  time, since the SDK's own went stale in an incremental build.
 - The firmware names no title (EL §10).
 
 **As built in M9** (2026-11-15): pico-oric's `menu.c`, `park.c` and
