@@ -113,13 +113,21 @@ presses the CoCo keys that give the same character. The ones that differ:
 | `CLEAR` | `Tab`, or `Ctrl` (OS-9's control key: `Ctrl`+`0` is its case lock) |
 | ← | `Backspace` or `Del` |
 | the arrows | the arrow keys |
-| `SHIFT` with an arrow | `Alt` with the arrow (`Alt`+← erases a line) |
+| `SHIFT` with an arrow | `Shift` with the arrow on PKB2 firmware, or `Alt` with the arrow on either firmware |
 | `SHIFT`+`0` (lower case) | `Alt`+`0` |
 | ↑ | `^` |
 | `SHIFT`+↑ | `_` |
 | `SHIFT`+`@` (pause a listing) | `Alt`+`@` |
 
 The CoCo has no `{`, `}`, `|`, `` ` `` or `~`, so those type nothing.
+
+With the [PKB2 keyboard firmware](https://github.com/BlairLeduc/picocalc-pkb2)
+in the PicoCalc, `Shift` works with every key as the CoCo's does, the
+arrows included, and the keyboard is read 60 times a second instead of
+30. The emulator finds it by itself. To try it in BASIC, open Setup with
+`F4`, set `ARROWS` to `KEYS`, and return with `Esc`; type a few
+characters, then hold `Shift` and tap Left: the line is erased. The stock
+firmware works too, without `Shift`+← and `Shift`+→.
 
 Use the following keys for the emulator itself:
 

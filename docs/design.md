@@ -1318,6 +1318,20 @@ costs no key here, unlike the Oric's; at 1 field held, the control, 7 to
 10 lines were stored. While a program runs, BASIC's BREAK check keeps
 the last key it saw for `INKEY$`, and nothing reaches the prompt after.
 
+**PKB2 keyboard firmware** (2026-12-17, `kbd.c`, HW §6.4). Found at boot
+by its signature. Its FIFO delivers every press and release, Shift with
+an arrow included, so the guest's keys still come from the FIFO, read
+once a field rather than at 30 Hz. The translated codes are kept, since
+typing is by character (§11.3) and the MCU's Alt shortcuts for the
+backlights need them; Page Up and Page Down are taken back to the arrows
+they are, with Shift down. The bitmap of the physical keys puts right
+what the FIFO lost, for the arrows and the Shifts, which a game holds:
+it is read when a FIFO read has failed or the ring was full, and four
+times a second while one of them is down, always after the FIFO has read
+empty. The first version read it at every poll, 30 a second, and each
+poll took 17.9 ms of core 1; now a poll is 4.9 ms, but for those. The
+menu and stock firmware are polled as before.
+
 ### 11.2 The matrix
 
 Eight columns driven from PIA0 port B, seven rows read on port A. The
@@ -1346,8 +1360,9 @@ M5 (`keymap_picocalc.c` holds the table and its reasons):
   Shift chord can take (HW §6.3), and Ctrl, held as Shift is SHIFT
   (M13). Backspace and Del are ←.
 - **The guest's arrows** are the PicoCalc's. The guest's shifted arrows
-  (SHIFT+← erases a line on the CoCo) cannot come from Shift+arrow, which
-  sends nothing for Left and Right, so **Alt with an arrow** is SHIFT
+  (SHIFT+← erases a line on the CoCo) come from Shift+arrow with PKB2
+  firmware (§11.1). Stock firmware sends nothing for Shift with Left or
+  Right, so **Alt with an arrow** is SHIFT
   with it; Alt+0 is SHIFT+0 (lower case) and Alt+`@` SHIFT+@ (pause a
   listing). The keys the PicoCalc sends only with Shift are their base
   key's cell with SHIFT: End is SHIFT+←, PgUp and PgDn SHIFT+↑ and ↓,
@@ -2838,7 +2853,8 @@ configuration; once settled, it is a constant.
    transfer is new to the family.
 6. **The keyboard.** The PicoCalc resolves Shift itself and swallows
    some chords (HW §6.3). Typing by character suits it; games that read
-   SHIFT with the arrows do not, and need layouts.
+   SHIFT with the arrows do not, and need layouts or the PKB2 keyboard
+   firmware, which delivers those chords (§11.1).
 7. **No ROM can be shipped**, so first use needs a card prepared from
    the README, and CI cannot run the real ROMs.
 8. **Secondary sources.** §3 is written from memory and from another

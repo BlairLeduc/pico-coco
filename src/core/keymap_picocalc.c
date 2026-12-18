@@ -149,10 +149,10 @@ const keymap_t keymap_picocalc[] = {
     { PICOCALC_KEY_ESC,       CK_BREAK, 0 },
     { PICOCALC_KEY_TAB,       CK_CLEAR, 0 },
 
-    /* The CoCo's arrows are the PicoCalc's, without SHIFT whatever the
-     * host's Shift is: Shift+Left and Shift+Right send nothing
-     * (hardware-notes.md §6.3), and Shift+Up and Shift+Down are other
-     * keys, below. */
+    /* The CoCo's arrows are the PicoCalc's, with its Shift as the CoCo's
+     * SHIFT. Stock keyboard firmware sends nothing for Shift+Left and
+     * Shift+Right (hardware-notes.md §6.3); PKB2 sends the arrow (§6.4).
+     * Shift+Up and Shift+Down arrive as other keys, below. */
     { PICOCALC_KEY_LEFT,  CK_LEFT,  0 },
     { PICOCALC_KEY_UP,    CK_UP,    0 },
     { PICOCALC_KEY_DOWN,  CK_DOWN,  0 },

@@ -3,8 +3,8 @@
  *
  * Bring-up in hardware-notes.md §10's order; the boot's ROMs off the
  * card, with the page that says what is missing (roms.h); then the loop:
- * present the newest snapshot, pump the log, poll the keyboard at 30 Hz,
- * and draw the perf line once a second; serve the park (park.h), which
+ * present the newest snapshot, pump the log, poll the keyboard at 30 Hz
+ * (60 with PKB2 firmware and the guest running), and draw the perf line once a second; serve the park (park.h), which
  * runs the menu, and draw the status line. Pico-oric's loop, with M6's
  * retries for a card that goes in silent.
  */
@@ -42,6 +42,7 @@
 /* Keyboard polls, as hardware-notes.md §6.1 and design.md §11.1 have them;
  * the poll also feeds the MCU's 2.5 s bus watchdog. */
 #define KBD_POLL_US  33333u
+#define KBD_GUEST_POLL_US 16667u  /* a field, with PKB2 and the guest running */
 /* The battery gauge and the die, for the heartbeat. */
 #define BAT_POLL_US  5000000u
 #define TEMP_POLL_US 1000000u
@@ -214,6 +215,8 @@ void core1_main(void) {
     uint32_t t0 = time_us_32();
     if (sb_read(SB_REG_VER, r) == SB_OK) g_c1.sb_version = r[1];
     g_bringup.i2c_us = time_us_32() - t0;
+    if (g_c1.sb_version >= 0 && kbd_probe_pkb2((uint8_t)g_c1.sb_version))
+        log_core1("  keyboard     : PKB2\n");
     /* The board's clock, for the SmartWatch (rtc.h). */
     t0 = time_us_32();
     rtc_source_t src = rtc_init();
@@ -292,7 +295,8 @@ void core1_main(void) {
          * that goes in is read at once; once the guest runs, a change is
          * only noted, and card work waits for a park (card.h). */
         bool job = false;
-        if (park_serve()) {
+        bool held = park_serve();
+        if (held) {
             /* a hold: a step a loop */
         } else if (card_poll()) {
             log_core1("  card         : %s\n", card_present() ? "in" : "out");
@@ -326,12 +330,13 @@ void core1_main(void) {
             sec_dropped = dropped;
         }
 
-        /* One poll is an I2C transaction of ~4.8 ms (hardware-notes.md
-         * §6.1), so at most one of these runs between two presents. */
+        /* A poll of an empty FIFO is ~4.8 ms (hardware-notes.md §6.1), so
+         * at most one of these runs between two presents. */
         now = time_us_32();
         if ((int32_t)(now - next_poll) >= 0) {
-            next_poll = now + KBD_POLL_US;
-            g_c1.key_events += kbd_poll();
+            bool guest = g_boot.claimed && !held;
+            next_poll = now + (guest && kbd_has_pkb2() ? KBD_GUEST_POLL_US : KBD_POLL_US);
+            g_c1.key_events += guest ? kbd_poll_guest() : kbd_poll();
             uint32_t us = time_us_32() - now;
             if (us > g_c1.poll_max_us) g_c1.poll_max_us = us;
             g_c1.polls++;

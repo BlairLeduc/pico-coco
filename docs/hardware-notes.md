@@ -1772,6 +1772,35 @@ play, not logged.**
   `w` as strafe left and right, used together with the arrows and `p`.
   Nothing was reported lost or stuck.
 
+### 6.4 Replacement keyboard firmware (PKB2)
+
+[picocalc-pkb2](https://github.com/BlairLeduc/picocalc-pkb2) replaces the
+MCU's firmware and keeps the address and the two-byte registers above.
+From its `PROTOCOL.md` at v1.0.0, 2026-12-17:
+
+- **Detect it** by the version register's second byte, `0x20`, and then
+  the four bytes `PKB2` from register `0x12`. Ask for the signature only
+  after the version matches: stock firmware does not implement it.
+- **No chord is swallowed.** Shift with Left, Right, Space or Backspace
+  sends the key itself. Shift+Up and Shift+Down are still Page Up and
+  Page Down. A key keeps the code of its press through its repeats and
+  its release, whatever the modifiers do meanwhile.
+- **Register `0x10`** is a bitmap of every key at the last 16 ms scan, 11
+  bytes: the register, eight columns, the arrows (active low, bits 0-3
+  Right, Up, Down, Left), and the modifiers (active high, bits 0-4 left
+  Shift, right Shift, Ctrl, Alt, Caps Lock).
+- **`CFG` (`0x02`) works**: `0x40` asks for untranslated codes. It also
+  turns off the MCU's own Alt shortcuts for the backlights.
+- **Selecting the FIFO register takes the event off the FIFO**, so a read
+  that then fails loses it.
+
+**Measured** on an RP2350 PicoCalc with PKB2, 10 kHz, 2026-12-17: an
+empty FIFO read is 4.9 ms, as with stock firmware, and one with the
+bitmap after it **17.9 ms**. So build the held keys from the FIFO, which
+is complete, and keep the bitmap for recovering from a lost event. Polled
+at 60 Hz for 20 s at a time beside a full-speed display, it gave no failed
+transaction.
+
 ---
 
 ## 7. Storage
