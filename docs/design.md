@@ -540,6 +540,26 @@ in 32 bits, 74 %; HS's next change of level kept, 65 %; the first rise
 due kept, **62 %, 352 cycles an instruction**. The trace diff agrees
 with XRoar after it.
 
+**The cycle tables in SRAM** (2026-12-04, the owner's Plus 2 W at
+150 MHz, tier 2, Arm GNU 15.2.Rel1, SDK 2.3.1, against main in the same
+sitting). The CPU reads `cycles_p1`-`cycles_p3`, 768 bytes, on every
+instruction, and they were in flash's `.rodata`. A bench with core 1
+streaming the image's flash through the XIP cache (the PSRAM bench for
+pico-coco3) found them costing its SRAM runs 23-53 %, and nothing once
+moved; they are now `COCO_HOT2_DATA` (`hot.h`), and fit in the padding
+before `.bss`, so static RAM ends where it did. The M2 bench, core 1
+idle: basic 91.0 both, mix 120.8 before and 121.2 after (layout). The
+perf workloads with core 1 presenting, core 0 busy before and after:
+idle 30.6 and 30.5 %, compute 27.3 and 26.8 %, scroll 35.5 and 34.6 %,
+PMODE 4 28.4 and 27.4 %, SET 27.3 and 27.0 %, sound 32.7 and 32.5 %:
+0.1-1.0 points, 1-4 % of the host cycles an instruction. The real
+presenter evicts far less than the bench's streaming core 1 did.
+Again on 2026-12-18 with v1.2 merged, against v1.2, each workload on one
+build and then the other, 40 s each: idle 30.0 and 29.8 %, compute 26.4
+and 26.1 %, scroll 34.2 and 33.9 %, PMODE 4 26.9 and 26.6 %, SET 26.5
+and 26.2 %, sound 31.9 and 31.6 %: 0.2-0.3 points, 0.5-1.0 % of the host
+cycles an instruction, with no frame dropped and no underrun in either.
+
 ---
 
 ## 8. Bus, SAM and PIAs

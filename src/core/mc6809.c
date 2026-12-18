@@ -40,8 +40,9 @@
  * prefixes $10 and $11, which go to their own pages. SYNC and CWAI count
  * up to the start of their wait, and HCF ($14, $15, $CD) to the start of
  * its lock. The undocumented opcodes' counts are XRoar's, held by the
- * oracle (D12). */
-static const uint8_t cycles_p1[256] = {
+ * oracle (D12). Read on every instruction, so in SRAM with the
+ * interpreter at tier 2 (hot.h; design.md §7.5, hardware-notes.md §9.8). */
+static const uint8_t COCO_HOT2_DATA(cycles_p1)[256] = {
 /*      x0  x1  x2  x3  x4  x5  x6  x7  x8  x9  xA  xB  xC  xD  xE  xF */
 /*0x*/   6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  6,  3,  6,
 /*1x*/   0,  0,  2,  2,  1,  1,  5,  9,  3,  2,  3,  2,  3,  2,  8,  6,
@@ -79,7 +80,7 @@ static bool p1_documented(uint8_t op) {
 }
 
 /* Pages 2 and 3, the prefix's cycle included. */
-static const uint8_t cycles_p2[256] = {
+static const uint8_t COCO_HOT2_DATA(cycles_p2)[256] = {
     [0x21] = 5, [0x22] = 5, [0x23] = 5, [0x24] = 5, [0x25] = 5,
     [0x26] = 5, [0x27] = 5, [0x28] = 5, [0x29] = 5, [0x2A] = 5,
     [0x2B] = 5, [0x2C] = 5, [0x2D] = 5, [0x2E] = 5, [0x2F] = 5,
@@ -94,7 +95,7 @@ static const uint8_t cycles_p2[256] = {
     [0xFE] = 7, [0xFF] = 7,
 };
 
-static const uint8_t cycles_p3[256] = {
+static const uint8_t COCO_HOT2_DATA(cycles_p3)[256] = {
     [0x3F] = 20,
     [0x83] = 5, [0x8C] = 5,
     [0x93] = 7, [0x9C] = 7,
