@@ -36,6 +36,12 @@ typedef struct {
 
 extern host_clock_t g_clock;
 
+/* The stamp FatFs gives a file written without a clock (3. above):
+ * 2026-01-01 00:00:00, ffconf.h's FF_NORTC_ date, packed as FAT packs
+ * a date and time (get_fattime, in rtc.c). A file stamped so has no
+ * known date. */
+#define RTC_FAT_UNSET ((uint32_t)(2026u - 1980u) << 25 | 1u << 21 | 1u << 16)
+
 /* Find the time, as above. Returns where it came from. */
 rtc_source_t rtc_init(void);
 void rtc_poll(void);

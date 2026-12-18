@@ -14,12 +14,14 @@
 
 /* Core 1: probe the extension after reading the legacy version register. */
 bool kbd_probe_pkb2(uint8_t version);
+bool kbd_has_pkb2(void);
 
 /* Core 1, from its loop at 30 Hz (design.md §11.1; hardware-notes.md §6.1): drain the whole FIFO, up to its
  * 31 entries, into the ring. Returns the events read. */
 unsigned kbd_poll(void);
 
-/* Core 1: guest poll. With PKB2 it leaves time for a bitmap after the FIFO. */
+/* Core 1, while the guest runs: once a field with PKB2, at most three
+ * events, and the bitmap when one may have been lost; else kbd_poll. */
 unsigned kbd_poll_guest(void);
 
 /* UI input: take one FIFO event, skipping any queued guest snapshots. */

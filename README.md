@@ -15,15 +15,8 @@ Multi-Pak, snapshots, the keyboard joystick and game layouts.
 > The CoCo 3, the Dragon, PAL machines and the HD6309 are not emulated;
 > [`docs/design.md`](docs/design.md) §2 and §20 give the reasons.
 
-The Machine page offers BASIC and the RAM as separate choices:
-
-| BASIC | RAM | Machine |
-|---|---|---|
-| Extended Color BASIC 1.1 over Color BASIC 1.3 | 16, 32 or 64 KB | a CoCo 2 (64 KB is the default) |
-| Color BASIC 1.3 | 16, 32 or 64 KB | a CoCo without Extended BASIC |
-| Color BASIC 1.1 | 4 KB | the first 4K CoCo |
-
-With the RS-DOS controller in the cartridge port, Disk Extended Color
+The CoCo is a 64K CoCo 2 with Extended Color BASIC 1.1 over Color BASIC
+1.3. With the RS-DOS controller in the cartridge port, Disk Extended Color
 BASIC 1.1 starts in its place.
 
 ## Documentation
@@ -128,24 +121,25 @@ presses the CoCo keys that give the same character. The ones that differ:
 
 The CoCo has no `{`, `}`, `|`, `` ` `` or `~`, so those type nothing.
 
-PicoCalc keyboards running PKB2 firmware can report both Shifts and
-all four arrows as held switches during gameplay. To try it in BASIC,
-open Setup with `F4`, set `KEYS` to `STANDARD`, and return with `Esc`.
-Type a few characters without pressing Enter, then hold either Shift
-and tap Left. The line should clear. Typing and the menu still use
-cooked FIFO events, and stock keyboard firmware uses the legacy FIFO.
+With the [PKB2 keyboard firmware](https://github.com/BlairLeduc/picocalc-pkb2)
+in the PicoCalc, `Shift` works with every key as the CoCo's does, the
+arrows included, and the keyboard is read 60 times a second instead of
+30. The emulator finds it by itself. To try it in BASIC, open Setup with
+`F4`, set `ARROWS` to `KEYS`, and return with `Esc`; type a few
+characters, then hold `Shift` and tap Left: the line is erased. The stock
+firmware works too, without `Shift`+← and `Shift`+→.
 
 Use the following keys for the emulator itself:
 
 | | |
 |---|---|
 | the emulator's menu | `Alt`+`M` |
-| a menu page, then back to the CoCo | `F1` Tapes, `F2` Disks, `F3` Snapshots, `F4` Setup, `F5` Machine |
+| a menu page, then back to the CoCo | `F1` Tapes, `F2` Disks, `F3` Snapshots, `F4` Setup, `F5` Cartridge |
 | help: these keys | `Alt`+`H` |
 | the About page | `F10` |
 | pause | `Alt`+`P` |
-| the CoCo's reset button (a warm start, program kept) | `Alt`+`K` |
-| power off and on (a cold start) | `Alt`+`O` |
+| soft reset: the CoCo's reset button (a warm start, program kept) | `Alt`+`K` |
+| hard reset: power off and on (a cold start) | `Alt`+`O` |
 
 A page opened with a function key or `Alt`+`H` goes back to the CoCo
 when you leave it. In the menu the arrows move, `Enter` chooses, left
@@ -154,15 +148,17 @@ from the main page. The row at the bottom names the first problem the
 emulator has found, if there is one, and the title row shows the
 battery's charge. *Exit to shell* returns to the
 [PicoCalc shell](https://github.com/BlairLeduc/picocalc-shell) when UF2
-Loader started the emulator.
+Loader started the emulator; otherwise the same row is *Power off*,
+which turns the PicoCalc off a few seconds later.
 
 **The lines above and below the screen.** The status line, along the
 bottom, shows the tape while the deck is at work, and each disk drive
 while its head is loaded. The perf line, along the top, shows the
 emulator's own figures: how much of the PicoCalc's first core the CoCo
 takes, the slowest screen update, snapshots dropped and sound underruns.
-The *Setup* page turns each on or off; the status line starts on and the
-perf line off.
+The *Status* page turns each on or off, MEDIA for the status line and
+PERFORMANCE for the perf line; the status line starts on and the perf
+line off.
 
 ### Tapes
 
@@ -180,12 +176,13 @@ through a loader of their own and need fast tape off.
 
 ### Disks
 
-Choose DISK CONTROLLER for the cartridge on the *Machine* page, with
+Choose DISK CONTROLLER for the cartridge on the *Cartridge* page (`F5`), with
 `disk11.rom` on the card, and Disk Extended Color BASIC starts. The *Disks* page
 (`F2`) puts an image in a drive: left and right choose the drive, 0 to
 3, Enter opens a folder or inserts an image, Backspace goes up a folder,
-and `Shift`+↑ and `Shift`+↓ page through a long list. The first rows
-empty the drive and make a new disk, which `DSKINI` then formats: as on
+and `Shift`+↑ and `Shift`+↓ page through a long list. `Tab` moves to
+the buttons under the list, which empty the drive and make a new disk,
+which `DSKINI` then formats: as on
 a real CoCo, a blank disk gives `?IO ERROR` to `DIR` and everything else
 until `DSKINI 0` (for drive 0) has formatted it. A
 CoCo SDC card's tree can be copied into `/coco/disks/` whole.
@@ -196,10 +193,15 @@ lower case.
 
 ### Cartridges and the Multi-Pak
 
-The *Machine* page's cartridge row takes a ROM image from `/coco/carts/`
-or one of the cartridges below; or MULTI-PAK, which gives
+The *Cartridge* page (`F5`) connects one cartridge, or a Multi-Pak with
 four slots, each its own row, and the front switch, which chooses the
-slot that starts:
+slot that starts. A cartridge is ROM CARTRIDGE, whose ROM row takes an
+image from `/coco/carts/`, or one of the cartridges below. Under the
+cartridge, or the slot last chosen, are its settings: the disk
+controller's drive sounds (SNDS), the Orchestra-90's stereo and filter.
+`Enter` on the cartridge or a slot goes into its settings and `Esc`
+comes back out. They take effect at once; a change of cartridge is marked `*` and
+takes effect with *Apply and restart*:
 
 | In a slot | What it is | Needs |
 |---|---|---|
@@ -224,7 +226,10 @@ settings* afterwards.
 The *Snapshots* page (`F3`) saves the whole machine to one of four slots
 in `/coco/snaps/`, and loads it back, with the tape and the disks that
 were in. Loading one powers on as the machine that saved it, so the ROMs
-and cartridges it needs must be on the card.
+and cartridges it needs must be on the card. Choose a slot with Up and
+Down and press `Enter` to load it; `Tab` reaches *Save* and *Delete*.
+Each slot shows the day it was saved if the PicoCalc knew the date then,
+from the shell's clock or a DS3231.
 
 ### The joystick and game layouts
 
@@ -295,8 +300,7 @@ place and its comment. With no file on the card, it makes one.
 ### About
 
 The *About* page (`F10`) shows the firmware's version, the board, the
-chip and its clock, the machine, and each ROM's file with the first
-digits of its SHA-1, to check against the ones above.
+chip and its clock, and whether each ROM in `/coco/roms/` was found.
 
 ## Related
 

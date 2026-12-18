@@ -1774,21 +1774,32 @@ play, not logged.**
 
 ### 6.4 Replacement keyboard firmware (PKB2)
 
-The port checks for version `0x20` and the four-byte `PKB2` signature
-at `0x12` during boot. On a match, the guest poll drains up to three
-FIFO replies and, when it observes an empty FIFO, reads the 11-byte
-bitmap at `0x10`. It uses the active-low arrow bits at byte 9 and the
-two active-high Shift bits at byte 10 to reconcile the guest's held
-keys. The FIFO still supplies taps between samples, cooked characters
-and emulator shortcuts. Menus keep the cooked Page Up and Page Down
-codes. Stock firmware uses the legacy FIFO at 10 kHz.
+[picocalc-pkb2](https://github.com/BlairLeduc/picocalc-pkb2) replaces the
+MCU's firmware and keeps the address and the two-byte registers above.
+From its `PROTOCOL.md` at v1.0.0, 2026-12-17:
 
-The BASIC ROM tests exercise Shift+Left with the simulated bitmap. The
-pilot was also tested on a PicoCalc with both firmware images and the
-standard layout. On PKB2, Left deletes a character and Shift+Left clears
-the line. On stock firmware, Left deletes a character and Shift+Left
-produces no key. A joystick layout routes the arrows to the guest
-joystick. Select `STANDARD` in Setup's `KEYS` row for this check.
+- **Detect it** by the version register's second byte, `0x20`, and then
+  the four bytes `PKB2` from register `0x12`. Ask for the signature only
+  after the version matches: stock firmware does not implement it.
+- **No chord is swallowed.** Shift with Left, Right, Space or Backspace
+  sends the key itself. Shift+Up and Shift+Down are still Page Up and
+  Page Down. A key keeps the code of its press through its repeats and
+  its release, whatever the modifiers do meanwhile.
+- **Register `0x10`** is a bitmap of every key at the last 16 ms scan, 11
+  bytes: the register, eight columns, the arrows (active low, bits 0-3
+  Right, Up, Down, Left), and the modifiers (active high, bits 0-4 left
+  Shift, right Shift, Ctrl, Alt, Caps Lock).
+- **`CFG` (`0x02`) works**: `0x40` asks for untranslated codes. It also
+  turns off the MCU's own Alt shortcuts for the backlights.
+- **Selecting the FIFO register takes the event off the FIFO**, so a read
+  that then fails loses it.
+
+**Measured** on an RP2350 PicoCalc with PKB2, 10 kHz, 2026-12-17: an
+empty FIFO read is 4.9 ms, as with stock firmware, and one with the
+bitmap after it **17.9 ms**. So build the held keys from the FIFO, which
+is complete, and keep the bitmap for recovering from a lost event. Polled
+at 60 Hz for 20 s at a time beside a full-speed display, it gave no failed
+transaction.
 
 ---
 

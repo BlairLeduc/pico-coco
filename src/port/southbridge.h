@@ -24,6 +24,7 @@
 #define SB_REG_FIF  0x09u   /* [state, key], [0,0] when empty                */
 #define SB_REG_BK2  0x0Au   /* [reg, keyboard backlight]                     */
 #define SB_REG_BAT  0x0Bu   /* [reg, percent | bit 7 charging]               */
+#define SB_REG_OFF  0x0Eu   /* read: not 0 if it can; write: off in N s, N≥6 */
 #define SB_REG_MTX  0x10u   /* PKB2: register, 8 columns, arrows, modifiers */
 #define SB_REG_SIG  0x12u   /* PKB2: four identification bytes              */
 #define SB_MTX_LEN  11u

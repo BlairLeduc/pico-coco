@@ -4,6 +4,42 @@ What each milestone verified, on which board, on what date, and what was
 not checked, newest first. `design.md` §17 holds each milestone's scope
 and done-when criteria; this file keeps the full record (EL §14.3).
 
+## The menus redesigned, and the keyboard with PKB2
+
+On branch `menus`, to 2026-12-18 (`docs/menus.txt`; `design.md` §11.1,
+`hardware-notes.md` §6.4). On the owner's Plus 2 W, in a PicoCalc with
+PKB2 keyboard firmware, the UART0 build.
+
+- **The keyboard, over SWD**, 2026-12-17, 20 s at a time at the prompt,
+  scrolling and in PMODE 4. The longest poll and polls a second: without
+  PKB2 support, the control, 4.9 ms and 30; with the bitmap read at
+  every poll (#28), 17.9 ms and 30; from the FIFO alone, 4.9 ms and 60;
+  the same with a direction simulated as held, 17.9 ms and 59. The last
+  two presented 59.8 to 59.9 frames a second.
+- **By the owner's hands**, 2026-12-18, at `188734d`, the screen and the
+  counters recorded (`out/pkb2/`, not committed), `ARROWS` at `KEYS`:
+  Shift+Left erased a line, Left a character, a program line typed at
+  speed arrived whole, and Up and Shift+Up each gave one character
+  however long they were held, as the CoCo has no repeat. 326 events,
+  none lost, no I²C errors, no direction left down. The longest poll was
+  27.8 ms, two events and the bitmap together, and four frames were
+  dropped in 15 s of typing and holding.
+- **The bitmap kept to a poll that read no event**, at `92b3180`, and
+  the owner typing and holding chords again the same day: 708 events,
+  none lost, no I²C errors, the longest poll 17.9 ms, nothing left down,
+  and one frame dropped in the recording.
+- `test_pkb2` fails with each of these planted: the bitmap read after
+  events in the same poll, after one event, and a bitmap that is due put
+  off by each event. The host suite passes, 46 of 46, and the UART0 and
+  release builds are clean.
+- **The menus**, 2026-12-18: Tab and Shift+Tab between Setup's groups
+  work, by the owner's report, and the owner tried all the new pages on
+  the board and reported no fault.
+
+**Not checked:** the new keyboard code on a board with the stock keyboard
+firmware; the release build on a board; which of the pages' commands the
+owner ran.
+
 ## M16: the release
 
 On branch `m16`, 2026-11-25 to 2026-11-28 (`design.md` §17, §12.6).

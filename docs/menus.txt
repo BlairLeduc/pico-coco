@@ -1,0 +1,218 @@
+% PICO COCO              BAT 93% %
+|                                |
+| TAPES...                       |
+| DISKS...                       |
+| SNAPSHOTS...                   |
+| SETUP...                       |
+| CARTRIDGE...                   |
+| STATUS...                      |
+|                                |
+| SOFT RESET                     |
+| HARD RESET                     |
+| SAVE SETTINGS                  |
+| EXIT TO SHELL                  | - EXIT TO SHELL, POWER OFF
+| ABOUT...                       |
+|                                |
+% ARROWS ENTER  ESC BACK         %
+
+
+
+
+% PICO COCO: TAPES       BAT 93% %
+|                                |
+% FILE                  FIRST    %
+| GRAPHIC PAK.CAS       GRAPHIC  |
+|*TAPE01.CAS            M9       |
+| EXTENDED COLOR BASIC  EXTDEMO  |
+| COLOR COMPUTER DEMP.C CCDEMO   |
+| SOAK.CAS              SOAK     |
+| RALLYSG.CAS           RALLYSG  |
+| PIPES.CAS             PIPES    |
+|                                |
+|                                |
+|                                |
+| [EJECT]  [REWIND]  [NEW TAPE]  |
+|                                |
+% ENTER INSERTS  ESC BACK        %
+
+
+
+
+% PICO COCO: DISKS       BAT 93% %
+|                                |
+% DRIVE < 0 >  IMAGE      IN RO  %
+| .. /GAMES/A                    |
+| AGD/                           |
+| AA2006.DSK                     |
+| AA2007.DSK                     |
+| AA2008.DSK                     |
+| AANDARK2.DSK             0     |
+| ABLE.DSK                       |
+| ABM.DSK                        |
+|                                |
+|                                |
+| [EJECT]  [NEW DISK]            |
+|                                |
+% < > DRIVE  ENTER  ESC BACK     %
+
+
+
+
+% PICO COCO: SNAPSHOTS   BAT 93% %
+|                                |
+% SLOT                      DATE %
+| SLOT 1: SAVED         26/11/27 |
+| SLOT 2: SAVED         26/10/14 |
+| SLOT 3: EMPTY         --/--/-- |
+| SLOT 4: EMPTY         --/--/-- |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+| [SAVE]  [DELETE]               |
+|                                |
+% ENTER LOADS  ESC BACK          %
+
+
+
+
+% PICO COCO: SETUP       BAT 93% %
+|                                |
+| CPU             < 6809 >       | - 6809
+| VDG             < 6847T1 >     | - 6847, 6847T1
+| ARTIFACTS       < FULL >       | - NONE, SIMPLE, FULL
+| PHASE           < BLUE >       | - BLUE, RED, RANDOM
+| BACKGROUND      < DARK >       | - DARK, BLACK
+|                                |
+| ARROWS          < KEYS >       | - L ANALOG, L DIGITAL, KEYS, R DIGITAL, R ANALOG
+|                                |
+| BACKLIGHT       < 2 >          | - 1 TO 15
+| VOLUME          < 8 >          | - 0 TO 8
+|                                |
+| FAST TAPE       < ON >         | - ON, OFF
+|                                |
+% ENTER LOADS  ESC BACK          %
+
+
+
+
+% PICO COCO: STATUS      BAT 93% %
+|                                |
+| PERFORMANCE     < OFF >        | - ON, OFF
+| MEDIA           < ON >         | - ON, OFF
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+% ENTER  ESC BACK                %
+
+
+
+
+% PICO COCO: CARTRIDGE   BAT 93% %
+|                                |
+| CONNECT < SINGLE >             | - SINGLE, MULTI-PAK
+| CART    < ROM CARTRIDGE >      | - NONE, DISK CONTROLLER, SPEECH/SOUND, ORCHESTRA-90, RS-232 PAK, MULTI-PAK, ROM CATRIDGE
+|   ROM     < DOODLE BUG.CCC >   | - files in /COCO/CARTS
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+| [APPLY AND RESTART]            |
+|                                |
+% ESC BACK                       %
+
+
+
+
+% PICO COCO: CARTRIDGE   BAT 93% %
+|                                |
+| CONNECT < SINGLE >             |
+| CART    < ORCHESTRA-90 >       |
+|   STEREO  < ON >               | - ON, OFF
+|   FILTER  < ON >               | - ON, OFF
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+|                                |
+| [APPLY AND RESTART]            |
+|                                |
+% ESC BACK                       %
+
+
+
+
+% PICO COCO: CARTRIDGE   BAT 93% %
+|                                |
+| CONNECT < MULTI-PAK >          |
+| SWITCH  < 4 >                  |
+| SLOTS                          |
+|   1     < ORCHESTRA-90 >       |
+|   2     < RS-232 PAK >         |
+|   3     < SPEECH/SOUND >       |
+%   4     < DISK CONTROLLER >    %
+|                                |
+|   ROM     < RS-DOS >           | - RS-DOS
+|   SNDS    < ON >               | - ON, OFF
+|                                |
+| [APPLY AND RESTART]            |
+|                                |
+% ESC BACK                       %
+
+
+
+
+% PICO COCO: CARTRIDGE   BAT 93% %
+|                                |
+| CONNECT < MULTI-PAK >          |
+| SWITCH  < 4 >                  |
+| SLOTS                          |
+%   1     < ORCHESTRA-90 >       %
+|   2     < RS-232 PAK >         |
+|   3     < SPEECH/SOUND >       |
+|   4     < DISK CONTROLLER >    |
+|                                |
+|   STEREO  < ON >               |
+|   FILTER  < ON >               |
+|                                |
+| [APPLY AND RESTART]            |
+|                                |
+% ESC BACK                       %
+
+
+
+
+% PICO COCO: ABOUT       BAT 93% %
+|                                |
+| PICO-COCO V1.1                 |
+| BOARD PICO2                    |
+| RP2350B 150 MHZ SB 00 21C      |
+|                                |
+| /COCO/ROMS:                    |
+|   BAS13.ROM              FOUND |
+|   EXTBAS11.ROM           FOUND |
+|   DISK11.ROM             FOUND |
+|   PIC-7040-510.BIN       FOUND |
+|   SP0256-AL2.BIN         FOUND |
+|   ORCH90.ROM             FOUND |
+|   RS232.ROM              FOUND |
+|                                |
+% ESC BACK                       %
+
+
