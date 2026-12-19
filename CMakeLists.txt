@@ -225,6 +225,11 @@ else()
         target_compile_options(${target} PRIVATE ${PICO_COCO_WARNINGS})
         add_dependencies(${target} pico_coco_version)
 
+        # What the .uf2 says of itself, to picotool and the PicoCalc
+        # shell's uf2info (design.md §14).
+        target_sources(${target} PRIVATE src/port/info.c)
+        target_compile_definitions(${target} PRIVATE PICO_NO_BI_PROGRAM_BUILD_DATE=1)
+
         # clk_peri does not follow clk_sys by default; the SPI baud and the
         # audio carrier are re-applied in code as well (hardware-notes.md §3).
         target_compile_definitions(${target} PRIVATE
@@ -336,6 +341,8 @@ else()
         src/port/tapeio.c
     )
     pico_coco_firmware(pico-coco)
+    # 30 characters at most, to stay on one row of uf2info's 40.
+    pico_set_program_description(pico-coco "Tandy CoCo 1 and 2 emulator")
     # picocalc_shell.h, the shell's return call (design.md §14, D7).
     target_include_directories(pico-coco SYSTEM PRIVATE third_party/picocalc-shell)
     target_compile_definitions(pico-coco PRIVATE
@@ -380,6 +387,7 @@ else()
         src/port/bench_main.c
     )
     pico_coco_firmware(pico-coco-bench)
+    pico_set_program_description(pico-coco-bench "pico-coco's 6809 alone, timed")
     target_link_libraries(pico-coco-bench pico_coco_bench)
     target_compile_definitions(pico-coco-bench PRIVATE
         PICO_COCO_IDX_OUTLINE=${PICO_COCO_IDX_OUTLINE_ON})
